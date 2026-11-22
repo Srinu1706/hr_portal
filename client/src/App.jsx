@@ -60,6 +60,11 @@ const AnnouncementDashboard = lazy(() => import('./pages/announcements/Announcem
 const AllAnnouncements = lazy(() => import('./pages/announcements/AllAnnouncements'));
 const MyAnnouncements = lazy(() => import('./pages/announcements/MyAnnouncements'));
 const AcknowledgmentReports = lazy(() => import('./pages/announcements/AcknowledgmentReports'));
+const HelpdeskDashboard = lazy(() => import('./pages/helpdesk/HelpdeskDashboard'));
+const MyRequests = lazy(() => import('./pages/helpdesk/MyRequests'));
+const AllHelpdeskRequests = lazy(() => import('./pages/helpdesk/AllRequests'));
+const RequestCategories = lazy(() => import('./pages/helpdesk/RequestCategories'));
+const HelpdeskReports = lazy(() => import('./pages/helpdesk/HelpdeskReports'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -175,6 +180,13 @@ export default function App() {
                 <Route path="announcements/all" element={<Protected permission="announcements.view"><AllAnnouncements /></Protected>} />
                 <Route path="announcements/my" element={<Protected permission="announcements.self"><MyAnnouncements /></Protected>} />
                 <Route path="announcements/reports" element={<Protected permission="announcements.reports"><AcknowledgmentReports /></Protected>} />
+
+                {/* Phase 8: Employee Helpdesk & HR Requests */}
+                <Route path="helpdesk" element={<Protected permission={['helpdesk.dashboard', 'helpdesk.self', 'helpdesk.view_all']}><HelpdeskDashboard /></Protected>} />
+                <Route path="helpdesk/my" element={<Protected permission={['helpdesk.self', 'helpdesk.view_all']}><MyRequests /></Protected>} />
+                <Route path="helpdesk/requests" element={<Protected permission="helpdesk.view_all"><AllHelpdeskRequests /></Protected>} />
+                <Route path="helpdesk/categories" element={<Protected permission="helpdesk.categories.manage"><RequestCategories /></Protected>} />
+                <Route path="helpdesk/reports" element={<Protected permission="helpdesk.reports"><HelpdeskReports /></Protected>} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

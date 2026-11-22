@@ -76,6 +76,12 @@ const roleMatrix = [
   { name: 'announcement list', path: '/api/announcements', permissions: ['announcements.view'] },
   { name: 'my announcements', path: '/api/announcements/my', permissions: ['announcements.self'] },
   { name: 'acknowledgment reports', path: '/api/announcements/reports', permissions: ['announcements.reports'] },
+  { name: 'helpdesk dashboard', path: '/api/helpdesk/dashboard', permissions: ['helpdesk.dashboard', 'helpdesk.self', 'helpdesk.view_all'] },
+  { name: 'helpdesk meta', path: '/api/helpdesk/meta', permissions: ['helpdesk.self', 'helpdesk.view_all', 'helpdesk.categories.manage'] },
+  { name: 'all hr requests', path: '/api/helpdesk/tickets', permissions: ['helpdesk.view_all'] },
+  { name: 'my hr requests', path: '/api/helpdesk/my-tickets', permissions: ['helpdesk.self', 'helpdesk.view_all'] },
+  { name: 'helpdesk categories', path: '/api/helpdesk/categories', permissions: ['helpdesk.self', 'helpdesk.view_all', 'helpdesk.categories.manage'] },
+  { name: 'helpdesk reports', path: '/api/helpdesk/reports', permissions: ['helpdesk.reports'] },
 ];
 
 beforeAll(async () => {
@@ -787,5 +793,176 @@ describe('self-service data boundaries', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.message).toMatch(/No employee profile/i);
+  });
+});
+
+describe('Employee Helpdesk access control and validation', () => {
+  const ticketRow = (overrides = {}) => ({
+    id: 77,
+    ticket_number: 'HR-2026-0077',
+    employee_id: 1005,
+    subject: 'Payroll question',
+    category_id: 1,
+    category_name: 'Payroll & Salary',
+    category_sensitive: 0,
+    request_type: 'request',
+    description: 'I need help understanding my payslip.',
+    priority: 'normal',
+    status: 'open',
+    assigned_to: null,
+    assigned_name: null,
+    created_at: '2026-01-05 10:00:00',
+    updated_at: '2026-01-05 10:00:00',
+    resolved_at: null,
+    closed_at: null,
+    reopened_at: null,
+    first_name: 'Employee',
+    last_name: 'Test',
+    employee_code: 'EMP-1005',
+    designation: 'Engineer',
+    department_id: 1,
+    department_name: 'People',
+    avatar_color: 'indigo',
+    ...overrides,
+  });
+
+  const mockTicketDetail = (overrides = {}) => {
+    const fallback = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql);
+      if (query.includes('FROM helpdesk_tickets t') && query.includes('WHERE t.id = ?')) {
+        return [[ticketRow(overrides)], []];
+      }
+      return fallback(sql, params);
+    });
+  };
+
+  it('lets employees open their own request but not another employee request', async () => {
+    const token = await tokenFor('employee');
+    mockTicketDetail({ employee_id: 1006 });
+    const other = await request(app)
+      .get('/api/helpdesk/tickets/77')
+      .set('Authorization', `Bearer ${token}`);
+    expect(other.status).toBe(403);
+
+    mockTicketDetail({ employee_id: 1005 });
+    const own = await request(app)
+      .get('/api/helpdesk/tickets/77')
+      .set('Authorization', `Bearer ${token}`);
+    expect(own.status).toBe(200);
+    expect(own.body.ticket.ticket_number).toBe('HR-2026-0077');
+  });
+
+  it('hides sensitive grievance requests from leadership roles without internal-note access', async () => {
+    const token = await tokenFor('ceo');
+    mockTicketDetail({ category_sensitive: 1, category_name: 'Complaint & Grievance' });
+    const response = await request(app)
+      .get('/api/helpdesk/tickets/77')
+      .set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(403);
+    expect(response.body.message).toMatch(/restricted to the HR team/i);
+  });
+
+  it('never returns internal messages to leadership roles without internal-note permission', async () => {
+    const token = await tokenFor('ceo');
+    mockTicketDetail();
+    const response = await request(app)
+      .get('/api/helpdesk/tickets/77')
+      .set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(200);
+    const messageQuery = poolQuery.mock.calls.find(([sql]) => String(sql).includes('FROM helpdesk_messages m'));
+    expect(messageQuery[0]).toContain('AND m.is_internal = 0');
+  });
+
+  it('rejects internal-note replies and internal attachments for employees', async () => {
+    const token = await tokenFor('employee');
+    const note = await request(app)
+      .post('/api/helpdesk/tickets/77/internal-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .field('message', 'Trying to read a private note');
+    expect(note.status).toBe(403);
+
+    mockTicketDetail();
+    const fallback = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      if (String(sql).includes('FROM helpdesk_attachments a') && String(sql).includes('WHERE a.id = ?')) {
+        return [[{ id: 5, ticket_id: 77, is_internal: 1, file_name: 'internal.pdf' }], []];
+      }
+      return fallback(sql, params);
+    });
+    const download = await request(app)
+      .get('/api/helpdesk/tickets/77/attachments/5/download')
+      .set('Authorization', `Bearer ${token}`);
+    expect(download.status).toBe(403);
+  });
+
+  it('blocks management actions for leadership roles without manage permission', async () => {
+    const token = await tokenFor('ceo');
+    const status = await request(app)
+      .patch('/api/helpdesk/tickets/77/status')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'resolved' });
+    const assign = await request(app)
+      .patch('/api/helpdesk/tickets/77/assign')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ assignedTo: 1 });
+    expect(status.status).toBe(403);
+    expect(assign.status).toBe(403);
+  });
+
+  it('blocks employees from managing categories', async () => {
+    const token = await tokenFor('employee');
+    const response = await request(app)
+      .post('/api/helpdesk/categories')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Private category' });
+    expect(response.status).toBe(403);
+  });
+
+  it('validates request fields and gates urgent priority for employees', async () => {
+    const token = await tokenFor('employee');
+    const missingDescription = await request(app)
+      .post('/api/helpdesk/tickets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ subject: 'Payslip question', categoryId: 1, requestType: 'request', description: 'short' });
+    expect(missingDescription.status).toBe(400);
+
+    const urgent = await request(app)
+      .post('/api/helpdesk/tickets')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        subject: 'Payslip question',
+        categoryId: 1,
+        requestType: 'request',
+        description: 'My payslip is missing an important allowance.',
+        priority: 'urgent',
+      });
+    expect(urgent.status).toBe(403);
+    expect(urgent.body.message).toMatch(/Urgent priority requires HR authorisation/i);
+  });
+
+  it('scopes sensitive categories out of leadership list queries but not HR queries', async () => {
+    const ceoToken = await tokenFor('ceo');
+    poolQuery.mockClear();
+    const ceoResponse = await request(app)
+      .get('/api/helpdesk/tickets')
+      .set('Authorization', `Bearer ${ceoToken}`);
+    expect(ceoResponse.status).toBe(200);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('COALESCE(c.is_sensitive, 0) = 0'))).toBe(true);
+
+    const hrToken = await tokenFor('hr');
+    poolQuery.mockClear();
+    const hrResponse = await request(app)
+      .get('/api/helpdesk/tickets')
+      .set('Authorization', `Bearer ${hrToken}`);
+    expect(hrResponse.status).toBe(200);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('COALESCE(c.is_sensitive, 0) = 0'))).toBe(false);
+  });
+
+  it('generates immutable HR ticket numbers in the documented format', async () => {
+    poolQuery.mockResolvedValueOnce([{ insertId: 12 }, []]);
+    const { nextTicketNumber } = await import('../../server/src/services/helpdesk.js');
+    const number = await nextTicketNumber();
+    expect(number).toBe(`HR-${new Date().getFullYear()}-0012`);
   });
 });

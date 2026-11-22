@@ -22,6 +22,7 @@
     "migrate:notifications": "node server/src/migrate-notifications.js",
     "migrate:documents": "node server/src/migrate-documents.js",
     "migrate:announcements": "node server/src/migrate-announcements.js",
+    "migrate:helpdesk": "node server/src/migrate-helpdesk.js",
     "build": "vite build",
     "start": "node server/src/index.js",
     "preview": "vite preview",

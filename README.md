@@ -285,7 +285,32 @@ The same permission system drives both the **sidebar navigation** and the **API 
 - Acknowledgment report per notice with targeted/acknowledged/pending counts, completion percentage, employee and department columns, status filtering, and CSV export.
 - Publishing (immediately or when a scheduled notice goes live) creates one notification per targeted user through `hrm_notifications`, deduplicated by `announcement-<id>`.
 
-### 2.10 Administration & security
+### 2.10 Employee helpdesk & HR requests
+
+**Employee portal**
+- Raise a request with title, category, request type, description, priority, and an optional attachment; related-employee selection is available only to users who can see all requests.
+- Search and filter by status, category, priority, type, assignee, department, and date; open a ticket to read the full conversation and download attachments.
+- Employees see only their own tickets and public replies. Internal notes and internal attachments never reach the employee API, and closed tickets can be reopened within 14 days with a reason.
+
+**Workflow**
+- Statuses: `open`, `in_progress`, `waiting_for_employee`, `resolved`, `closed`, `reopened`, with validated transitions. HR can assign or reassign to an authorised representative, change priority, reply publicly, add internal notes, and resolve/close/reopen.
+- Every action is recorded in `helpdesk_activity`; assignment changes are also stored in `helpdesk_assignments`.
+- Ticket numbers use the immutable `HR-2026-0001` format. Number allocation is transactional through `helpdesk_ticket_counters`, so concurrent submissions cannot receive the same number.
+- Duplicate submissions of the same subject by the same employee within two minutes are rejected with the existing ticket number.
+
+**Dashboard, categories, reports**
+- Dashboard totals for total/open/in progress/waiting/resolved/closed, category, priority and status breakdowns, monthly trends, recent tickets, pending HR attention, overdue (>3 days), and average resolution time.
+- Twelve seeded categories, descriptions, active toggle, sort order, request counts, and safe soft deactivation — historical tickets are never deleted. Categories can be marked **sensitive**, which restricts cross-organisation visibility to HR users with internal-note or manage access.
+- Reports cover totals, category/status/priority/department/employee/assignee breakdowns, ageing buckets, monthly trends, resolved vs unresolved, date ranges, and CSV export.
+
+**Permissions, privacy, notifications**
+- Permissions: `helpdesk.dashboard`, `helpdesk.self`, `helpdesk.view_all`, `helpdesk.manage`, `helpdesk.assign`, `helpdesk.internal_notes`, `helpdesk.categories.manage`, `helpdesk.reports`. Super Admin always has all of them; HR receives the full set by default; CEO and Administration receive dashboard, self, view-all, and reports but cannot manage, assign, or read internal notes.
+- Leadership visibility never implies access to sensitive grievance tickets or internal notes. CEO/Administration lists, dashboards, reports, and notifications exclude sensitive categories unless the role also has internal-note or manage permission.
+- Urgent priority is gated to HR/authorised managers. Assignment is limited to active users whose role actually holds helpdesk manage/assign permission.
+- Notifications reuse `hrm_notifications` with stable dedupe keys for submission, public replies, status changes, assignment, reopen, and urgent requests. Sensitive-ticket notifications are only sent to authorised HR recipients.
+- Uploads reuse the private document store and its MIME/extension/size/content validation. Downloads are permission-checked and audited; internal attachments are blocked from employees and read-only leadership.
+
+### 2.11 Administration & security
 
 **Users and access**
 - Create users with name, email, temporary password, role, and optional employee link.
@@ -372,6 +397,14 @@ The same permission system drives both the **sidebar navigation** and the **API 
 | All announcements | ✅ | Manage | Manage | Manage | — |
 | My announcements | ✅ | Own | Own | Own | Own |
 | Acknowledgment reports | ✅ | ✅ | — | ✅ | — |
+| **Helpdesk dashboard** | ✅ | View | View | View | Own metrics |
+| My requests | ✅ | Own | Own | Own | Own |
+| All HR requests | ✅ | View | View | Manage | — |
+| Assign & manage requests | ✅ | — | — | ✅ | — |
+| Internal notes | ✅ | — | — | ✅ | — |
+| Sensitive grievance tickets | ✅ | — | — | ✅ | Own only |
+| Request categories | ✅ | — | — | Manage | — |
+| Helpdesk reports | ✅ | ✅ | ✅ | ✅ | — |
 | **Access control** | ✅ | — | — | Users only* | — |
 | **Audit log** | ✅ | — | — | — | — |
 
@@ -712,6 +745,7 @@ npm run migrate:performance    # performance tables
 npm run migrate:notifications  # notification table
 npm run migrate:documents      # document management tables, categories, settings
 npm run migrate:announcements  # announcement tables + announcement permissions
+npm run migrate:helpdesk       # helpdesk tables, categories + helpdesk permissions
 ```
 
 If the application database account lacks `CREATE`/`REFERENCES` privileges, run the generated additive script in your database console instead:
@@ -719,6 +753,7 @@ If the application database account lacks `CREATE`/`REFERENCES` privileges, run 
 ```bash
 server/sql/phase6-documents.sql
 server/sql/phase7-announcements.sql
+server/sql/phase8-helpdesk.sql
 ```
 
 It is idempotent and never drops or alters existing tables or rows.
@@ -728,6 +763,7 @@ If your application account cannot create tables, the migration script also acce
 ```bash
 DB_ADMIN_USER=... DB_ADMIN_PASSWORD=... npm run migrate:documents
 DB_ADMIN_USER=... DB_ADMIN_PASSWORD=... npm run migrate:announcements
+DB_ADMIN_USER=... DB_ADMIN_PASSWORD=... npm run migrate:helpdesk
 ```
 
 ---

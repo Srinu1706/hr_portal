@@ -138,6 +138,16 @@ export const PERMISSIONS = [
   { key: 'announcements.reports', label: 'View acknowledgment reports', module: 'Communication', description: 'View who has acknowledged announcements that require acknowledgment.' },
   { key: 'announcements.self', label: 'My announcements', module: 'Communication', description: 'Read announcements targeted to the signed-in employee and acknowledge them.' },
 
+  // Employee Helpdesk & HR Requests
+  { key: 'helpdesk.dashboard', label: 'View helpdesk dashboard', module: 'Helpdesk', description: 'Access the helpdesk overview with request volumes, priorities and resolution performance.' },
+  { key: 'helpdesk.self', label: 'Own HR requests', module: 'Helpdesk', description: 'Raise HR requests, track personal tickets and reply to the assigned HR representative.' },
+  { key: 'helpdesk.view_all', label: 'View all HR requests', module: 'Helpdesk', description: 'Browse and search every employee helpdesk ticket and conversation.' },
+  { key: 'helpdesk.manage', label: 'Manage HR requests', module: 'Helpdesk', description: 'Reply to employees, change priority and status, resolve, close and reopen tickets.' },
+  { key: 'helpdesk.assign', label: 'Assign HR requests', module: 'Helpdesk', description: 'Assign and reassign tickets to authorised HR team members.' },
+  { key: 'helpdesk.internal_notes', label: 'View internal helpdesk notes', module: 'Helpdesk', description: 'Read and add confidential internal notes that employees can never see.' },
+  { key: 'helpdesk.categories.manage', label: 'Manage helpdesk categories', module: 'Helpdesk', description: 'Create, edit, reorder and deactivate request categories.' },
+  { key: 'helpdesk.reports', label: 'View helpdesk reports', module: 'Helpdesk', description: 'Access helpdesk volume, ageing, department and resolution reports with CSV export.' },
+
   // System
   { key: 'users.manage', label: 'Manage users', module: 'System', description: 'Create users and assign roles and access.' },
   { key: 'roles.manage', label: 'Manage roles & permissions', module: 'System', description: 'Configure module-level permissions per role.' },
@@ -182,6 +192,10 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'announcements.manage',
     'announcements.reports',
     'announcements.self',
+    'helpdesk.dashboard',
+    'helpdesk.self',
+    'helpdesk.view_all',
+    'helpdesk.reports',
     'settings.self',
   ],
   administration: [
@@ -214,6 +228,10 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'announcements.view',
     'announcements.manage',
     'announcements.self',
+    'helpdesk.dashboard',
+    'helpdesk.self',
+    'helpdesk.view_all',
+    'helpdesk.reports',
     'settings.self',
   ],
   hr: [
@@ -269,6 +287,14 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'announcements.manage',
     'announcements.reports',
     'announcements.self',
+    'helpdesk.dashboard',
+    'helpdesk.self',
+    'helpdesk.view_all',
+    'helpdesk.manage',
+    'helpdesk.assign',
+    'helpdesk.internal_notes',
+    'helpdesk.categories.manage',
+    'helpdesk.reports',
     'settings.self',
   ],
   employee: [
@@ -283,6 +309,8 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'offboarding.self',
     'documents.self',
     'announcements.self',
+    'helpdesk.dashboard',
+    'helpdesk.self',
     'settings.self',
   ],
 };

@@ -25,12 +25,14 @@ import {
   MailCheck,
   Megaphone,
   Menu,
+  Headphones,
   PieChart,
   Receipt,
   ScrollText,
   Settings,
   ShieldCheck,
   Sparkles,
+  Tag,
   Target,
   TrendingUp,
   UserPlus,
@@ -125,6 +127,16 @@ const NAV = [
     ],
   },
   {
+    section: 'Employee Helpdesk',
+    items: [
+      { to: '/helpdesk', label: 'Helpdesk dashboard', icon: LifeBuoy, end: true, permission: ['helpdesk.dashboard', 'helpdesk.self', 'helpdesk.view_all'] },
+      { to: '/helpdesk/my', label: 'My requests', icon: Headphones, permission: ['helpdesk.self', 'helpdesk.view_all'] },
+      { to: '/helpdesk/requests', label: 'All requests', icon: ClipboardList, permission: 'helpdesk.view_all' },
+      { to: '/helpdesk/categories', label: 'Request categories', icon: Tag, permission: 'helpdesk.categories.manage' },
+      { to: '/helpdesk/reports', label: 'Helpdesk reports', icon: BarChart3, permission: 'helpdesk.reports' },
+    ],
+  },
+  {
     section: 'Insights',
     items: [{ to: '/reports', label: 'Reports', icon: BarChart3, permission: 'reports.view' }],
   },
@@ -196,6 +208,11 @@ const PAGE_META = {
   '/announcements/all': { title: 'All announcements', subtitle: 'Every published, scheduled, drafted and archived notice.' },
   '/announcements/my': { title: 'My announcements', subtitle: 'Notices addressed to you, with read and acknowledgment status.' },
   '/announcements/reports': { title: 'Acknowledgment reports', subtitle: 'See who has read and acknowledged important company notices.' },
+  '/helpdesk': { title: 'Employee helpdesk', subtitle: 'HR requests, priorities and resolution performance at a glance.' },
+  '/helpdesk/my': { title: 'My requests', subtitle: 'Raise HR requests, follow responses and track resolution.' },
+  '/helpdesk/requests': { title: 'All requests', subtitle: 'Every employee HR request, owner and conversation in one place.' },
+  '/helpdesk/categories': { title: 'Request categories', subtitle: 'Organise helpdesk topics without deleting historical requests.' },
+  '/helpdesk/reports': { title: 'Helpdesk reports', subtitle: 'Volume, ageing and resolution reporting with CSV export.' },
 };
 
 const resolveMeta = (pathname) => {
@@ -409,6 +426,7 @@ function Notifications() {
     expense: Receipt,
     performance: Target,
     announcement: Megaphone,
+    helpdesk: LifeBuoy,
   };
   const tones = {
     leave: 'bg-amber-50 text-amber-600',
@@ -420,6 +438,7 @@ function Notifications() {
     expense: 'bg-violet-50 text-violet-600',
     performance: 'bg-teal-50 text-teal-600',
     announcement: 'bg-brand-50 text-brand-600',
+    helpdesk: 'bg-sky-50 text-sky-600',
   };
 
   const openItem = async (item) => {

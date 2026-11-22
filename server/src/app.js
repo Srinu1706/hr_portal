@@ -19,6 +19,7 @@ import expenseRoutes from './routes/expenses.js';
 import performanceRoutes from './routes/performance.js';
 import documentRoutes from './routes/documents.js';
 import announcementRoutes from './routes/announcements.js';
+import helpdeskRoutes from './routes/helpdesk.js';
 
 export function createApp() {
   const app = express();
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/performance', performanceRoutes);
   app.use('/api/documents', documentRoutes);
   app.use('/api/announcements', announcementRoutes);
+  app.use('/api/helpdesk', helpdeskRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ message: 'Endpoint not found.' }));
 

@@ -31,6 +31,11 @@ const routes = [
   { path: '/announcements/all', permission: ['announcements.view'] },
   { path: '/announcements/my', permission: ['announcements.self'] },
   { path: '/announcements/reports', permission: ['announcements.reports'] },
+  { path: '/helpdesk', permission: ['helpdesk.dashboard', 'helpdesk.self', 'helpdesk.view_all'] },
+  { path: '/helpdesk/my', permission: ['helpdesk.self', 'helpdesk.view_all'] },
+  { path: '/helpdesk/requests', permission: ['helpdesk.view_all'] },
+  { path: '/helpdesk/categories', permission: ['helpdesk.categories.manage'] },
+  { path: '/helpdesk/reports', permission: ['helpdesk.reports'] },
 ];
 
 function isAllowed(role, permissions) {
@@ -223,6 +228,7 @@ test('login validation and rejected credentials remain on the sign-in page', asy
 
 for (const role of Object.keys(roleNames)) {
   test(`${roleNames[role]} route access follows the frontend permission matrix`, async ({ page }) => {
+    test.setTimeout(120_000);
     await mockApi(page, role);
     await signIn(page, role);
 
@@ -284,7 +290,7 @@ for (const role of ['super_admin', 'ceo', 'administration', 'hr']) {
 }
 
 test('primary pages stay within common responsive viewports', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await mockApi(page, 'hr');
   await signIn(page, 'hr');
   const sizes = [
@@ -296,7 +302,7 @@ test('primary pages stay within common responsive viewports', async ({ page }) =
 
   for (const size of sizes) {
     await page.setViewportSize(size);
-    for (const path of ['/', '/employees', '/attendance', '/leaves', '/payroll', '/recruitment', '/expenses', '/performance', '/announcements', '/announcements/my']) {
+    for (const path of ['/', '/employees', '/attendance', '/leaves', '/payroll', '/recruitment', '/expenses', '/performance', '/announcements', '/announcements/my', '/helpdesk', '/helpdesk/requests', '/helpdesk/reports']) {
       await page.goto(path);
       await expect(page).not.toHaveURL(/\/login$/);
       const dimensions = await page.locator('html').evaluate((element) => ({
@@ -369,6 +375,11 @@ test('all registered authenticated pages render for a Super Admin using API fixt
     '/announcements/all',
     '/announcements/my',
     '/announcements/reports',
+    '/helpdesk',
+    '/helpdesk/my',
+    '/helpdesk/requests',
+    '/helpdesk/categories',
+    '/helpdesk/reports',
     '/notifications',
   ];
   const pageErrors = [];
