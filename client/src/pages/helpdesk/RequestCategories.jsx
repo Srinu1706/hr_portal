@@ -20,12 +20,11 @@ import {
   Card,
   EmptyState,
   Input,
-  LoadingBlock,
   Modal,
   SearchInput,
-  StatCard,
   Textarea,
 } from '../../components/ui';
+import { HelpdeskMetricStrip, HelpdeskPageHeader } from './helpdesk-ui';
 
 const emptyForm = { name: '', description: '', sortOrder: 0, active: true, isSensitive: false };
 
@@ -128,108 +127,101 @@ export default function RequestCategories() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-500">Employee Helpdesk</p>
-          <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-ink-900">Request categories</h1>
-          <p className="mt-1 text-[13px] text-slate-500">Organise the topics employees choose from. Categories are deactivated, never deleted, so history stays intact.</p>
-        </div>
+    <div className="space-y-6">
+      <HelpdeskPageHeader title="Request categories" description="Organise the topics employees choose from. Deactivated categories stay in request history.">
         <Button variant="primary" icon={Plus} onClick={openCreate}>New category</Button>
-      </div>
+      </HelpdeskPageHeader>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Total categories" value={rows.length} icon={ClipboardList} tone="indigo" loading={loading && !rows.length} />
-        <StatCard label="Active" value={activeCount} icon={CheckCircle2} tone="emerald" loading={loading && !rows.length} sub="Available on new requests" />
-        <StatCard label="Inactive" value={rows.length - activeCount} icon={Power} tone="slate" loading={loading && !rows.length} sub="Hidden from employees" />
-        <StatCard label="Requests logged" value={totalRequests} icon={Inbox} tone="sky" loading={loading && !rows.length} sub={`${openRequests} currently open`} />
-      </div>
+      <HelpdeskMetricStrip
+        items={[
+          { label: 'Total categories', value: rows.length, icon: ClipboardList, tone: 'indigo' },
+          { label: 'Active', value: activeCount, icon: CheckCircle2, tone: 'emerald' },
+          { label: 'Inactive', value: rows.length - activeCount, icon: Power, tone: 'slate' },
+          { label: 'Requests logged', value: totalRequests, detail: `${openRequests} currently open`, icon: Inbox, tone: 'sky' },
+        ]}
+        loading={loading && !rows.length}
+      />
 
-      <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-full min-w-[200px] flex-1 sm:max-w-sm">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search categories…" />
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="w-full sm:max-w-md">
+            <label className="label" htmlFor="helpdesk-category-search">Find a category</label>
+            <SearchInput id="helpdesk-category-search" value={search} onChange={setSearch} placeholder="Search categories…" />
+            <p className="mt-1.5 text-xs text-slate-400">{filtered.length} of {showInactive ? rows.length : activeCount} categories shown</p>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-medium text-slate-600">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500/20"
-              checked={showInactive}
-              onChange={(e) => setShowInactive(e.target.checked)}
-            />
-            Show inactive categories
-          </label>
-          {search && (
-            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setSearch('')}>Clear</Button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 text-sm font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500/20"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+              />
+              Show inactive
+            </label>
+            {search && <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => setSearch('')}>Clear search</Button>}
+          </div>
         </div>
       </Card>
 
       {loading && !rows.length ? (
-        <LoadingBlock label="Loading categories…" />
-      ) : filtered.length ? (
-        <Card className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left">
-              <thead>
-                <tr className="border-b border-slate-100 text-[10.5px] uppercase tracking-wide text-slate-400">
-                  <th className="px-4 py-3 font-semibold">Category</th>
-                  <th className="px-4 py-3 font-semibold">Description</th>
-                  <th className="px-4 py-3 font-semibold">Order</th>
-                  <th className="px-4 py-3 font-semibold">Requests</th>
-                  <th className="px-4 py-3 font-semibold">Open</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((category) => {
-                  const active = Boolean(Number(category.active));
-                  return (
-                    <tr key={category.id} className={clsx('border-b border-slate-50 text-[12.5px] transition hover:bg-slate-50/60', !active && 'opacity-65')}>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600"><Tag size={14} /></span>
-                          <span className="font-semibold text-ink-800">{category.name}</span>
-                          {Number(category.is_sensitive) ? (
-                            <Badge tone="amber">Restricted</Badge>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="max-w-[330px] px-4 py-3 text-slate-500">
-                        <span className="line-clamp-2">{category.description || <span className="text-slate-400">No description</span>}</span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">{category.sort_order ?? 0}</td>
-                      <td className="px-4 py-3 font-semibold text-ink-800">{category.ticket_count ?? 0}</td>
-                      <td className="px-4 py-3">
-                        {Number(category.open_count) > 0
-                          ? <Badge status="pending">{category.open_count} open</Badge>
-                          : <span className="text-slate-400">—</span>}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge status={active ? 'active' : 'inactive'}>{active ? 'Active' : 'Inactive'}</Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button size="sm" variant="ghost" icon={Edit3} onClick={() => openEdit(category)}>Edit</Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={Power}
-                            loading={busyId === category.id}
-                            onClick={() => toggle(category)}
-                          >
-                            {active ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <Card className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3 sm:p-5">
+          <div className="skeleton h-52 w-full" />
+          <div className="skeleton h-52 w-full" />
+          <div className="skeleton h-52 w-full" />
         </Card>
+      ) : filtered.length ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((category) => {
+            const active = Boolean(Number(category.active));
+            return (
+              <Card key={category.id} className={clsx('flex h-full flex-col p-5 transition-colors hover:border-brand-200', !active && 'bg-slate-50/70')}>
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Tag size={17} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-[15px] font-bold text-ink-900">{category.name}</h2>
+                      <Badge status={active ? 'active' : 'inactive'}>{active ? 'Active' : 'Inactive'}</Badge>
+                    </div>
+                    {Number(category.is_sensitive) > 0 && <span className="mt-1.5 inline-flex"><Badge tone="amber">Restricted</Badge></span>}
+                  </div>
+                </div>
+
+                <p className="mt-4 min-h-10 text-sm leading-5 text-slate-500">
+                  {category.description || <span className="text-slate-400">No description provided.</span>}
+                </p>
+
+                <div className="mt-4 grid grid-cols-3 divide-x divide-slate-100 rounded-xl bg-slate-50 px-2 py-3">
+                  <div className="px-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Order</p>
+                    <p className="mt-1 text-sm font-semibold text-ink-800">{category.sort_order ?? 0}</p>
+                  </div>
+                  <div className="px-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Requests</p>
+                    <p className="mt-1 text-sm font-semibold text-ink-800">{category.ticket_count ?? 0}</p>
+                  </div>
+                  <div className="px-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Open</p>
+                    <p className="mt-1 text-sm font-semibold text-ink-800">{category.open_count ?? 0}</p>
+                  </div>
+                </div>
+
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                  <Button size="sm" variant="ghost" icon={Edit3} onClick={() => openEdit(category)}>Edit</Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={Power}
+                    loading={busyId === category.id}
+                    onClick={() => toggle(category)}
+                  >
+                    {active ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       ) : (
         <EmptyState
           icon={FolderOpen}

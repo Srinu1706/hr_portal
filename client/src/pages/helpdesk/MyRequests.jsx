@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, ChevronRight, Clock3, Headphones, Inbox, Plus, RotateCcw, Tag } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarClock, CheckCircle2, ChevronRight, Clock3, Headphones, Inbox, Plus, RotateCcw, Tag, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
-import { Button, Card, EmptyState, Pagination, SearchInput, Select, StatCard, Tabs } from '../../components/ui';
-import { PriorityPill, StatusPill, TicketDetailModal, TicketFormModal, fmtDateTime } from './helpdesk-ui';
+import { Button, Card, EmptyState, Pagination, SearchInput, Select, Tabs } from '../../components/ui';
+import { HelpdeskMetricStrip, HelpdeskPageHeader, PriorityPill, StatusPill, TicketDetailModal, TicketFormModal, fmtDateTime } from './helpdesk-ui';
 
 const EMPTY_SUMMARY = {
   total: 0, open: 0, in_progress: 0, waiting_for_employee: 0, resolved: 0, closed: 0,
@@ -83,18 +83,12 @@ export default function MyRequests() {
 
   const clearFilters = () => setFilters({ search: '', status: '', categoryId: '', dateFrom: '', dateTo: '', page: 1, sort: 'updated', dir: 'desc' });
   const activeFilters = [filters.search, filters.status, filters.categoryId, filters.dateFrom, filters.dateTo].filter(Boolean).length;
-  const sortValue = `${filters.sort}:${filters.dir}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600">Employee Helpdesk</p>
-          <h1 className="mt-1 font-display text-[26px] font-extrabold tracking-tight text-ink-900">My requests</h1>
-          <p className="mt-1 text-sm text-slate-500">Keep track of your HR requests and any replies from the people team.</p>
-        </div>
+      <HelpdeskPageHeader title="My requests" description="Keep track of your HR requests and any replies from the people team.">
         {can('helpdesk.self') && <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>New request</Button>}
-      </div>
+      </HelpdeskPageHeader>
 
       {needsProfile ? (
         <EmptyState
@@ -104,12 +98,15 @@ export default function MyRequests() {
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Total requests" value={summary.total} icon={Inbox} tone="indigo" loading={loading} />
-            <StatCard label="Still open" value={summary.unresolved} icon={Clock3} tone="sky" loading={loading} />
-            <StatCard label="Waiting for you" value={summary.waiting_for_employee} icon={Headphones} tone="amber" loading={loading} />
-            <StatCard label="Resolved" value={summary.completed} icon={CheckCircle2} tone="emerald" loading={loading} />
-          </div>
+          <HelpdeskMetricStrip
+            items={[
+              { label: 'Total requests', value: summary.total, icon: Inbox, tone: 'indigo' },
+              { label: 'Still open', value: summary.unresolved, icon: Clock3, tone: 'sky' },
+              { label: 'Waiting for you', value: summary.waiting_for_employee, icon: Headphones, tone: 'amber' },
+              { label: 'Resolved', value: summary.completed, icon: CheckCircle2, tone: 'emerald' },
+            ]}
+            loading={loading && !data.data.length}
+          />
 
           <Card className="overflow-hidden p-0">
             <div className="border-b border-slate-100 p-4 sm:p-5">
@@ -122,7 +119,7 @@ export default function MyRequests() {
                   <Button size="sm" variant="ghost" icon={RotateCcw} onClick={clearFilters}>Clear filters</Button>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_170px_145px_145px_170px]">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_170px_145px_145px_250px]">
                 <div>
                   <label className="label" htmlFor="helpdesk-request-search">Search</label>
                   <SearchInput id="helpdesk-request-search" value={filters.search} onChange={(value) => setFilter({ search: value })} placeholder="Ticket number or subject…" />
@@ -139,22 +136,29 @@ export default function MyRequests() {
                   <label className="label">To</label>
                   <input type="date" className="input" value={filters.dateTo} onChange={(e) => setFilter({ dateTo: e.target.value })} />
                 </div>
-                <Select
-                  label="Sort by"
-                  value={sortValue}
-                  onChange={(e) => {
-                    const [sort, dir] = e.target.value.split(':');
-                    setFilters((prev) => ({ ...prev, sort, dir, page: 1 }));
-                  }}
-                >
-                  <option value="updated:desc">Recently updated</option>
-                  <option value="updated:asc">Least recently updated</option>
-                  <option value="created:desc">Newest first</option>
-                  <option value="created:asc">Oldest first</option>
-                </Select>
+                <div className="flex items-end gap-2">
+                  <Select label="Sort by" value={filters.sort} onChange={(e) => setFilters((prev) => ({ ...prev, sort: e.target.value, page: 1 }))} wrapperClass="min-w-0 flex-1">
+                    <option value="ticket">Ticket number</option>
+                    <option value="subject">Subject</option>
+                    <option value="category">Category</option>
+                    <option value="priority">Priority</option>
+                    <option value="assigned">Assigned to</option>
+                    <option value="status">Status</option>
+                    <option value="created">Created</option>
+                    <option value="updated">Last updated</option>
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={filters.dir === 'desc' ? ArrowDown : ArrowUp}
+                    title={`Sort ${filters.dir === 'desc' ? 'descending' : 'ascending'}`}
+                    aria-label={`Sort ${filters.dir === 'desc' ? 'descending' : 'ascending'}`}
+                    onClick={() => setFilters((prev) => ({ ...prev, dir: prev.dir === 'desc' ? 'asc' : 'desc', page: 1 }))}
+                  />
+                </div>
               </div>
             </div>
-            <div className="px-4 py-3 sm:px-5">
+            <div className="bg-slate-50/60 px-4 py-3 sm:px-5">
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Filter by status</p>
               <Tabs items={tabs} value={filters.status} onChange={(value) => setFilters((prev) => ({ ...prev, status: value, page: 1 }))} />
             </div>
@@ -178,7 +182,7 @@ export default function MyRequests() {
                   type="button"
                   onClick={() => setSelected(ticket.id)}
                   aria-label={`View request ${ticket.ticket_number}: ${ticket.subject}`}
-                  className="group w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition hover:border-brand-200 hover:shadow-card sm:p-5"
+                  className="group w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left transition hover:border-brand-200 hover:shadow-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/15 sm:p-5"
                 >
                   <div className="flex items-center gap-4">
                     <span className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 sm:grid">
@@ -193,6 +197,7 @@ export default function MyRequests() {
                       <span className="mt-1.5 block truncate text-sm font-semibold text-ink-900 group-hover:text-brand-700">{ticket.subject}</span>
                       <span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1.5"><Tag size={13} />{ticket.category_name}</span>
+                        <span className="inline-flex items-center gap-1.5"><UserCheck size={13} />{ticket.assigned_name || 'Unassigned'}</span>
                         <span className="inline-flex items-center gap-1.5"><CalendarClock size={13} />Submitted {fmtDateTime(ticket.created_at)}</span>
                       </span>
                     </span>

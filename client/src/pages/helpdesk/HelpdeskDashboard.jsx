@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, Res
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   Headphones,
   Inbox,
@@ -16,10 +17,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../lib/api';
-import { Button, Card, EmptyState, LoadingBlock, Progress, SectionTitle, StatCard } from '../../components/ui';
-import { PriorityPill, StatusPill, TicketDetailModal, TicketFormModal, fmtDateTime, formatHours, isOverdue } from './helpdesk-ui';
-
-const COLORS = ['#6366f1', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e'];
+import { Button, Card, EmptyState, LoadingBlock, Progress, SectionTitle } from '../../components/ui';
+import { HelpdeskMetricStrip, HelpdeskPageHeader, PriorityPill, StatusPill, TicketDetailModal, TicketFormModal, fmtDateTime, formatHours, isOverdue, priorityColor } from './helpdesk-ui';
 
 export default function HelpdeskDashboard() {
   const toast = useToast();
@@ -51,27 +50,34 @@ export default function HelpdeskDashboard() {
   const statusData = (data.byStatus || []).map((row) => ({ name: row.name, value: row.count }));
   const total = Number(summary.total) || 0;
   const resolvedShare = total ? Math.round((Number(summary.completed || 0) / total) * 100) : 0;
+  const metrics = mine
+    ? [
+        { label: 'Total requests', value: summary.total || 0, icon: Inbox, tone: 'indigo' },
+        { label: 'Still open', value: summary.unresolved || 0, icon: Clock3, tone: 'sky' },
+        { label: 'Waiting for you', value: summary.waiting_for_employee || 0, icon: UserCheck, tone: 'amber' },
+        { label: 'Resolved', value: summary.completed || 0, icon: CheckCircle2, tone: 'emerald' },
+      ]
+    : [
+        { label: 'Total requests', value: summary.total || 0, icon: Inbox, tone: 'indigo' },
+        { label: 'Open', value: summary.open || 0, icon: Clock3, tone: 'sky' },
+        { label: 'In progress', value: summary.in_progress || 0, icon: TrendingUp, tone: 'violet' },
+        { label: 'Waiting for employee', value: summary.waiting_for_employee || 0, icon: UserCheck, tone: 'amber' },
+        { label: 'Resolved', value: summary.resolved || 0, icon: CheckCircle2, tone: 'emerald' },
+        { label: 'Closed', value: summary.closed || 0, icon: CheckCircle2, tone: 'slate' },
+      ];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-600">Employee Helpdesk</p>
-          <h1 className="mt-1 font-display text-[26px] font-extrabold tracking-tight text-ink-900">
-            {mine ? 'My helpdesk overview' : 'Helpdesk dashboard'}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {mine
-              ? 'Your HR requests, responses and resolution progress in one place.'
-              : 'Request volumes, priorities, ageing and resolution performance across the organisation.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {can('helpdesk.reports') && <Link to="/helpdesk/reports" className="btn-secondary px-3.5 py-2 text-[12.5px]">Open reports</Link>}
-          {can('helpdesk.self') && <Link to="/helpdesk/my" className="btn-secondary px-3.5 py-2 text-[12.5px]">My requests</Link>}
-          {can('helpdesk.self') && <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>New request</Button>}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <HelpdeskPageHeader
+        title={mine ? 'My helpdesk overview' : 'Helpdesk dashboard'}
+        description={mine
+          ? 'Your HR requests, responses and resolution progress in one place.'
+          : 'Request volumes, priorities, ageing and resolution performance across the organisation.'}
+      >
+        {can('helpdesk.reports') && <Link to="/helpdesk/reports" className="btn-secondary px-3.5 py-2 text-[12.5px]">Open reports</Link>}
+        {can('helpdesk.self') && <Link to="/helpdesk/my" className="btn-secondary px-3.5 py-2 text-[12.5px]">My requests</Link>}
+        {can('helpdesk.self') && <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>New request</Button>}
+      </HelpdeskPageHeader>
 
       {data.needsProfile ? (
         <EmptyState
@@ -81,27 +87,20 @@ export default function HelpdeskDashboard() {
         />
       ) : (
         <>
-          <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${mine ? 'xl:grid-cols-4' : 'xl:grid-cols-3 2xl:grid-cols-6'}`}>
-            <StatCard label="Total requests" value={summary.total || 0} icon={Inbox} tone="indigo" loading={loading} />
-            {mine ? (
-              <>
-                <StatCard label="Still open" value={summary.unresolved || 0} icon={Clock3} tone="sky" loading={loading} />
-                <StatCard label="Waiting for you" value={summary.waiting_for_employee || 0} icon={UserCheck} tone="amber" loading={loading} />
-                <StatCard label="Resolved" value={summary.completed || 0} icon={CheckCircle2} tone="emerald" loading={loading} />
-              </>
-            ) : (
-              <>
-                <StatCard label="Open" value={summary.open || 0} icon={Clock3} tone="sky" loading={loading} />
-                <StatCard label="In progress" value={summary.in_progress || 0} icon={TrendingUp} tone="violet" loading={loading} />
-                <StatCard label="Waiting for employee" value={summary.waiting_for_employee || 0} icon={UserCheck} tone="amber" loading={loading} />
-                <StatCard label="Resolved" value={summary.resolved || 0} icon={CheckCircle2} tone="emerald" loading={loading} />
-                <StatCard label="Closed" value={summary.closed || 0} icon={CheckCircle2} tone="slate" loading={loading} />
-              </>
-            )}
-          </div>
+          <HelpdeskMetricStrip items={metrics} columns={mine ? 4 : 6} loading={loading} />
 
-          {!mine && <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <Card className="p-5 xl:col-span-2">
+          <details className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition hover:bg-slate-50 sm:px-5 [&::-webkit-details-marker]:hidden">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><TrendingUp size={17} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink-900">Explore request insights</span>
+                <span className="mt-0.5 block text-xs text-slate-500">Category, priority, resolution and monthly trends</span>
+              </span>
+              <ChevronDown size={17} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-5 border-t border-slate-100 p-4 sm:p-5">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            <Card className="p-5 sm:p-6 xl:col-span-2">
               <SectionTitle title="Requests by category" description={mine ? 'Your requests across HR categories' : 'Where employees need the most help'} />
               <div className="mt-4 h-[285px]">
                 {(data.byCategory || []).length ? (
@@ -118,14 +117,14 @@ export default function HelpdeskDashboard() {
               </div>
             </Card>
 
-            <Card className="p-5">
+            <Card className="p-5 sm:p-6">
               <SectionTitle title="Priority mix" description="Urgent and high requests need attention first" />
               <div className="mx-auto mt-2 h-[185px] w-[185px]">
                 {priorityData.length ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie data={priorityData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} paddingAngle={2}>
-                        {priorityData.map((entry, index) => <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />)}
+                        {priorityData.map((entry) => <Cell key={entry.name} fill={priorityColor(entry.name)} />)}
                       </Pie>
                       <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }} />
                     </PieChart>
@@ -133,18 +132,18 @@ export default function HelpdeskDashboard() {
                 ) : <div className="grid h-full place-items-center text-[11.5px] text-slate-400">No priority data</div>}
               </div>
               <div className="mt-2 space-y-1.5">
-                {priorityData.map((entry, index) => (
+                {priorityData.map((entry) => (
                   <div key={entry.name} className="flex items-center justify-between text-[11.5px]">
-                    <span className="flex items-center gap-2 text-slate-500"><span className="h-2 w-2 rounded-full" style={{ background: COLORS[index % COLORS.length] }} />{entry.name}</span>
+                    <span className="flex items-center gap-2 text-slate-500"><span className="h-2 w-2 rounded-full" style={{ background: priorityColor(entry.name) }} />{entry.name}</span>
                     <span className="font-semibold text-ink-800">{entry.value}</span>
                   </div>
                 ))}
               </div>
             </Card>
-          </div>}
+          </div>
 
-          {!mine && <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <Card className="p-5">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+            <Card className="p-5 sm:p-6">
               <SectionTitle title="Resolution performance" description={mine ? 'Across your requests' : 'Across all helpdesk requests'} />
               <div className="mt-4 flex items-baseline gap-2">
                 <p className="font-display text-[30px] font-extrabold text-ink-900">{formatHours(summary.avg_resolution_hours)}</p>
@@ -171,7 +170,7 @@ export default function HelpdeskDashboard() {
               </div>
             </Card>
 
-            <Card className="p-5 xl:col-span-2">
+            <Card className="p-5 sm:p-6 xl:col-span-2">
               <SectionTitle title="Monthly request trend" description="New requests received over the last six months" />
               <div className="mt-4 h-[250px]">
                 {(data.monthly || []).length ? (
@@ -187,10 +186,12 @@ export default function HelpdeskDashboard() {
                 ) : <div className="grid h-full place-items-center text-[11.5px] text-slate-400">No trend data yet</div>}
               </div>
             </Card>
-          </div>}
+          </div>
+            </div>
+          </details>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <Card className="p-5 xl:col-span-2">
+            <Card className="p-5 sm:p-6 xl:col-span-2">
               <SectionTitle
                 title={mine ? 'My recent requests' : 'Recent requests'}
                 description={mine ? 'The latest updates to your HR requests' : 'Latest activity across the helpdesk'}
@@ -198,9 +199,9 @@ export default function HelpdeskDashboard() {
               />
               <div className="mt-4 space-y-2">
                 {(data.recent || []).length ? data.recent.map((ticket) => (
-                  <div key={ticket.id} className="px-3 py-2.5 rounded-xl border border-slate-100 flex items-center gap-3 sm:flex-wrap transition-colors hover:border-brand-200 hover:bg-brand-50/20">
+                  <div key={ticket.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3.5 py-3 transition-colors hover:border-brand-200 hover:bg-brand-50/20 sm:flex-nowrap">
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-bold text-brand-600 truncate">{ticket.ticket_number}</span>
                         <span className="truncate text-[12.5px] font-semibold text-ink-900">{ticket.subject}</span>
                         {isOverdue(ticket) && <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-600"><Clock3 size={9} /> Overdue</span>}
@@ -211,7 +212,7 @@ export default function HelpdeskDashboard() {
                           : `${ticket.employee_name} · ${ticket.category_name} · updated ${fmtDateTime(ticket.updated_at)}`}
                       </p>
                     </span>
-                    <span>
+                    <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <PriorityPill priority={ticket.priority} />
                       <StatusPill status={ticket.status} />
                     </span>
@@ -224,18 +225,18 @@ export default function HelpdeskDashboard() {
               </div>
             </Card>
 
-            <Card className="p-5">
+            <Card className="p-5 sm:p-6">
               <SectionTitle title={mine ? 'Waiting on HR' : 'Needs HR attention'} description={mine ? 'Requests currently waiting for a people team response' : 'Unassigned, open or reopened requests'} />
               <div className="mt-4 space-y-2">
                 {(data.pending || []).length ? data.pending.map((ticket) => (
-                  <div key={ticket.id} className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5 transition hover:border-amber-300">
-                    <span className="flex-shrink-0">
-                      <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <div key={ticket.id} className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 transition hover:border-amber-200 hover:bg-amber-50/40">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-100/70">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
                     </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-amber-800 truncate">{ticket.ticket_number}</p>
-                      <p className="text-[11px] text-amber-600 truncate">{ticket.subject}</p>
-                      <p className="text-[10px] text-amber-500 truncate">{mine ? `Updated ${fmtDateTime(ticket.updated_at)}` : `${ticket.employee_name} · ${ticket.assigned_name || 'Unassigned'}`}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11px] font-semibold text-brand-600">{ticket.ticket_number}</p>
+                      <p className="truncate text-[12px] font-semibold text-ink-900">{ticket.subject}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500">{mine ? `Updated ${fmtDateTime(ticket.updated_at)}` : `${ticket.employee_name} · ${ticket.assigned_name || 'Unassigned'}`}</p>
                     </div>
                   </div>
                 )) : (
@@ -248,7 +249,7 @@ export default function HelpdeskDashboard() {
           </div>
 
           {(data.overdue || []).length > 0 && (
-            <Card className="p-5">
+            <Card className="p-5 sm:p-6">
               <SectionTitle title="Overdue requests" description="Open for more than three days without resolution" />
               <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {data.overdue.map((ticket) => (

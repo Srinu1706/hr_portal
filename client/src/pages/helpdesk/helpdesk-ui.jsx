@@ -56,6 +56,8 @@ export const PRIORITY_META = {
   high: { label: 'High', tone: 'amber' },
   urgent: { label: 'Urgent', tone: 'rose' },
 };
+const PRIORITY_COLORS = { low: '#94a3b8', normal: '#60a5fa', high: '#f59e0b', urgent: '#ef4444' };
+export const priorityColor = (name) => PRIORITY_COLORS[String(name).toLowerCase()] || '#64748b';
 
 export const TYPE_META = {
   question: { label: 'Question', icon: MessageSquare },
@@ -131,6 +133,61 @@ export const isOverdue = (ticket) =>
   ['open', 'in_progress', 'waiting_for_employee', 'reopened'].includes(ticket?.status) &&
   ticket?.created_at &&
   Date.now() - new Date(String(ticket.created_at).replace(' ', 'T')).getTime() > 3 * 24 * 60 * 60 * 1000;
+
+const METRIC_TONES = {
+  indigo: 'bg-indigo-50 text-indigo-600',
+  sky: 'bg-sky-50 text-sky-600',
+  violet: 'bg-violet-50 text-violet-600',
+  amber: 'bg-amber-50 text-amber-600',
+  emerald: 'bg-emerald-50 text-emerald-600',
+  rose: 'bg-rose-50 text-rose-600',
+  slate: 'bg-slate-100 text-slate-600',
+};
+
+export function HelpdeskPageHeader({ title, description, children }) {
+  return (
+    <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600">
+          <Headphones size={13} strokeWidth={2.2} />
+          Employee Helpdesk
+        </p>
+        <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-[28px]">{title}</h1>
+        {description && <p className="mt-1.5 max-w-3xl text-sm leading-6 text-slate-500">{description}</p>}
+      </div>
+      {children && <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function HelpdeskMetricStrip({ items, columns = 4, loading = false }) {
+  const columnClass = columns === 6 ? 'grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6' : 'grid-cols-2 sm:grid-cols-4';
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-200/70 shadow-sm">
+      <div className={clsx('grid gap-px', columnClass)}>
+        {items.map(({ label, value, detail, icon: Icon, tone = 'slate' }) => (
+          <div key={label} className="flex min-w-0 items-center gap-3 bg-white px-4 py-4 sm:px-5">
+            {Icon && (
+              <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-xl', METRIC_TONES[tone] || METRIC_TONES.slate)}>
+                <Icon size={16} strokeWidth={1.9} />
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-slate-500">{label}</p>
+              {loading ? (
+                <div className="skeleton mt-1.5 h-6 w-16" />
+              ) : (
+                <p className="mt-1 font-display text-xl font-bold leading-none tracking-tight text-ink-900 tabular">{value}</p>
+              )}
+              {detail && <p className="mt-1.5 truncate text-[11px] text-slate-400">{detail}</p>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const ACCEPTED = '.pdf,.jpg,.jpeg,.png,.doc,.docx';
 
@@ -233,7 +290,7 @@ export function TicketFormModal({ open, onClose, onSaved, meta = null, defaultEm
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-5">
         {error && (
           <div className="flex items-start gap-2 rounded-xl border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-700">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" /> {error}
@@ -335,64 +392,72 @@ export function TicketFormModal({ open, onClose, onSaved, meta = null, defaultEm
 /* ------------------------------------------------------------------ */
 export function TicketTable({ rows = [], showEmployee = true, onOpen, sort, dir, onSort }) {
   const columns = [
-    { key: 'ticket', label: 'Ticket ID' },
+    { key: 'subject', label: 'Request' },
     ...(showEmployee ? [{ key: 'employee', label: 'Employee' }] : []),
-    { key: 'subject', label: 'Subject' },
     { key: 'category', label: 'Category' },
     { key: 'priority', label: 'Priority' },
     { key: 'assigned', label: 'Assigned to' },
     { key: 'status', label: 'Status' },
-    { key: 'created', label: 'Created' },
-    { key: 'updated', label: 'Updated' },
+    { key: 'updated', label: 'Timeline' },
   ];
   const sortIcon = (key) => (sort === key ? <ArrowDownUp size={11} className="text-brand-500" /> : null);
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[960px] text-left">
-        <thead>
-          <tr className="border-b border-slate-100 text-[10.5px] uppercase tracking-wide text-slate-400">
+      <table className="w-full min-w-[1080px] text-left">
+        <thead className="bg-slate-50">
+          <tr className="border-b border-slate-200 text-[10px] uppercase tracking-[0.1em] text-slate-500">
             {columns.map((column) => (
-              <th key={column.key} className="px-4 py-3 font-semibold">
+              <th key={column.key} className="whitespace-nowrap px-3 py-3 font-semibold sm:px-4">
                 {onSort ? (
-                  <button type="button" onClick={() => onSort(column.key)} className="inline-flex items-center gap-1 hover:text-ink-700">
+                  <button type="button" onClick={() => onSort(column.key)} className="inline-flex items-center gap-1.5 transition hover:text-ink-900 focus-visible:outline-none focus-visible:text-brand-700">
                     {column.label} {sortIcon(column.key)}
                   </button>
                 ) : column.label}
               </th>
             ))}
-            <th className="px-4 py-3 text-right font-semibold">Actions</th>
+            <th className="whitespace-nowrap px-3 py-3 text-right font-semibold sm:px-4">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-slate-100">
           {rows.map((row) => {
             const overdue = isOverdue(row);
             return (
               <tr
                 key={row.id}
-                className={clsx('border-b border-slate-50 text-[12.5px] transition hover:bg-brand-50/30', overdue && 'bg-rose-50/20')}
+                className={clsx('text-[13px] transition-colors hover:bg-slate-50/80', overdue && 'bg-rose-50/30')}
               >
-                <td className="px-4 py-3 font-semibold text-brand-600">
-                  <button onClick={() => onOpen?.(row)} className="hover:underline">{row.ticket_number}</button>
+                <td className="max-w-[280px] px-3 py-3.5 sm:px-4">
+                  <button onClick={() => onOpen?.(row)} className="block max-w-full truncate text-left font-semibold text-ink-800 transition hover:text-brand-700 focus-visible:outline-none focus-visible:text-brand-700">
+                    {row.subject}
+                  </button>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <button onClick={() => onOpen?.(row)} className="font-mono text-[10.5px] font-medium text-brand-700 hover:underline focus-visible:outline-none focus-visible:underline">
+                      {row.ticket_number}
+                    </button>
+                    {overdue && <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600"><Clock3 size={10} /> Overdue</span>}
+                  </div>
                 </td>
                 {showEmployee && (
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-ink-800">{row.employee_name}</p>
-                    <p className="text-[10.5px] text-slate-400">{row.employee_code || '—'}</p>
+                  <td className="max-w-[170px] px-3 py-3.5 sm:px-4">
+                    <p className="truncate font-medium text-ink-800">{row.employee_name}</p>
+                    <p className="mt-0.5 text-[10.5px] text-slate-400">{row.employee_code || '—'}</p>
                   </td>
                 )}
-                <td className="max-w-[260px] px-4 py-3">
-                  <button onClick={() => onOpen?.(row)} className="block max-w-full truncate text-left font-medium text-ink-800 hover:text-brand-600">{row.subject}</button>
-                  {overdue && <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600"><Clock3 size={10} /> Overdue</span>}
+                <td className="max-w-[150px] px-3 py-3.5 text-[12px] text-slate-600 sm:px-4">
+                  <span className="line-clamp-2">{row.category_name || '—'}</span>
                 </td>
-                <td className="px-4 py-3 text-slate-500">{row.category_name}</td>
-                <td className="px-4 py-3"><PriorityPill priority={row.priority} label={row.priority_label} /></td>
-                <td className="px-4 py-3 text-slate-500">{row.assigned_name || <span className="text-slate-400">Unassigned</span>}</td>
-                <td className="px-4 py-3"><StatusPill status={row.status} label={row.status_label} /></td>
-                <td className="px-4 py-3 text-[11.5px] text-slate-500">{fmtShortDate(row.created_at)}</td>
-                <td className="px-4 py-3 text-[11.5px] text-slate-500">{fmtDateTime(row.updated_at)}</td>
-                <td className="px-4 py-3 text-right">
-                  <Button size="sm" variant="ghost" icon={Eye} onClick={() => onOpen?.(row)}>View</Button>
+                <td className="whitespace-nowrap px-3 py-3.5 sm:px-4"><PriorityPill priority={row.priority} label={row.priority_label} /></td>
+                <td className="max-w-[160px] px-3 py-3.5 text-[12px] text-slate-600 sm:px-4">
+                  <span className="block truncate">{row.assigned_name || <span className="text-slate-400">Unassigned</span>}</span>
+                </td>
+                <td className="whitespace-nowrap px-3 py-3.5 sm:px-4"><StatusPill status={row.status} label={row.status_label} /></td>
+                <td className="whitespace-nowrap px-3 py-3.5 sm:px-4">
+                  <p className="text-[11px] text-slate-700">{fmtDateTime(row.updated_at)}</p>
+                  <p className="mt-1 text-[10px] text-slate-400">Created {fmtShortDate(row.created_at)}</p>
+                </td>
+                <td className="whitespace-nowrap px-3 py-3.5 text-right sm:px-4">
+                  <Button size="sm" variant="ghost" icon={Eye} aria-label="View request" title="View request" onClick={() => onOpen?.(row)} />
                 </td>
               </tr>
             );
@@ -408,9 +473,9 @@ export function TicketTable({ rows = [], showEmployee = true, onOpen, sort, dir,
 /* ------------------------------------------------------------------ */
 function Info({ label, children }) {
   return (
-    <div className="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
-      <div className="mt-0.5 text-[12px] font-medium text-ink-800">{children || '—'}</div>
+    <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-3">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{label}</p>
+      <div className="mt-1 text-[13px] font-medium leading-5 text-ink-800">{children || '—'}</div>
     </div>
   );
 }
@@ -552,8 +617,8 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
       ) : error ? (
         <div className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-[12px] text-rose-700">{error}</div>
       ) : ticket ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.45fr,1fr]">
-          <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={ticket.status} label={ticket.status_label} />
               <PriorityPill priority={ticket.priority} label={ticket.priority_label} />
@@ -561,9 +626,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
               {isOverdue(ticket) && <Badge status="rejected" dot>Overdue</Badge>}
             </div>
 
-            <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">Description</p>
-              <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-slate-700">{ticket.description}</p>
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 sm:p-5">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-400">Description</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{ticket.description}</p>
               {ticketAttachments.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {ticketAttachments.map((attachment) => (
@@ -581,11 +646,11 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
             </div>
 
             <div>
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="font-display text-[15px] font-bold text-ink-900">Conversation</h3>
-                <span className="text-[11px] text-slate-400">{messages.filter((m) => !Number(m.is_internal)).length} public message{messages.filter((m) => !Number(m.is_internal)).length === 1 ? '' : 's'}</span>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-ink-900">Conversation</h3>
+                <span className="text-xs text-slate-400">{messages.filter((m) => !Number(m.is_internal)).length} public message{messages.filter((m) => !Number(m.is_internal)).length === 1 ? '' : 's'}</span>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {messages.length ? messages.map((message) => {
                   const internal = Number(message.is_internal);
                   const mine = Number(message.sender_id) === Number(user?.id);
@@ -594,7 +659,7 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
                     <div
                       key={message.id}
                       className={clsx(
-                        'rounded-xl border px-3.5 py-3',
+                        'rounded-2xl border px-4 py-3.5',
                         internal
                           ? 'border-amber-200 bg-amber-50/70'
                           : mine
@@ -603,12 +668,12 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
                       )}
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[12px] font-bold text-ink-900">{message.sender_name || 'System'}</span>
+                        <span className="text-[13px] font-bold text-ink-900">{message.sender_name || 'System'}</span>
                         {message.sender_role && <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-slate-500">{String(message.sender_role).replace('_', ' ')}</span>}
                         {internal && <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700"><Lock size={9} /> Internal note — not visible to the employee</span>}
-                        <span className="ml-auto text-[10.5px] text-slate-400">{fmtDateTime(message.created_at)}</span>
+                        <span className="ml-auto text-[11px] text-slate-400">{fmtDateTime(message.created_at)}</span>
                       </div>
-                      <p className="mt-1.5 whitespace-pre-wrap text-[12.5px] leading-relaxed text-slate-700">{message.message}</p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{message.message}</p>
                       {messageFiles.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-2">
                           {messageFiles.map((attachment) => (
@@ -625,13 +690,13 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
                     </div>
                   );
                 }) : (
-                  <div className="rounded-xl bg-slate-50 px-4 py-6 text-center text-[12px] text-slate-400">No messages yet. Start the conversation below.</div>
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-500">No messages yet. Start the conversation below.</div>
                 )}
               </div>
             </div>
 
             {can.reply && (
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                 {can.internalNotes && (
                   <div className="mb-3 flex flex-wrap gap-2">
                     <button
@@ -719,9 +784,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
           </div>
 
           <div className="space-y-4">
-            <Card className="p-4">
-              <h3 className="font-display text-[14px] font-bold text-ink-900">Ticket information</h3>
-              <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <Card className="p-4 sm:p-5">
+              <h3 className="font-display text-[15px] font-bold text-ink-900">Ticket information</h3>
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <Info label="Ticket number">{ticket.ticket_number}</Info>
                 <Info label="Category">{ticket.category_name}</Info>
                 <Info label="Request type">{ticket.request_type_label}</Info>
@@ -733,9 +798,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
               </div>
             </Card>
 
-            <Card className="p-4">
-              <h3 className="font-display text-[14px] font-bold text-ink-900">Employee</h3>
-              <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <Card className="p-4 sm:p-5">
+              <h3 className="font-display text-[15px] font-bold text-ink-900">Employee</h3>
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <Info label="Name">{ticket.employee_name}</Info>
                 <Info label="Employee ID">{ticket.employee_code}</Info>
                 <Info label="Department">{ticket.department_name}</Info>
@@ -743,9 +808,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
               </div>
             </Card>
 
-            <Card className="p-4">
-              <h3 className="font-display text-[14px] font-bold text-ink-900">Assignment</h3>
-              <div className="mt-3 space-y-2.5">
+            <Card className="p-4 sm:p-5">
+              <h3 className="font-display text-[15px] font-bold text-ink-900">Assignment</h3>
+              <div className="mt-4 space-y-3">
                 <Info label="Assigned HR representative">{ticket.assigned_name || 'Unassigned'}</Info>
                 <Info label="Assigned on">{ticket.assigned_at ? fmtDateTime(ticket.assigned_at) : '—'}</Info>
                 {can.assign && (
@@ -782,9 +847,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
             </Card>
 
             {can.manage && (
-              <Card className="p-4">
-                <h3 className="font-display text-[14px] font-bold text-ink-900">Manage workflow</h3>
-                <div className="mt-3 space-y-2.5">
+              <Card className="p-4 sm:p-5">
+                <h3 className="font-display text-[15px] font-bold text-ink-900">Manage workflow</h3>
+                <div className="mt-4 space-y-3">
                   <div className="flex flex-wrap items-end gap-2">
                     <Select label="Status" value={statusDraft} onChange={(e) => setStatusDraft(e.target.value)} wrapperClass="min-w-[170px] flex-1">
                       {statusOptions.map((status) => <option key={status.key} value={status.key}>{status.label}</option>)}
@@ -839,9 +904,9 @@ export function TicketDetailModal({ open, id, onClose, onChanged }) {
               <Button variant="secondary" icon={RotateCcw} onClick={() => setReopenMode(true)}>Reopen this request</Button>
             )}
 
-            <Card className="p-4">
-              <h3 className="font-display text-[14px] font-bold text-ink-900">Activity timeline</h3>
-              <div className="mt-3 space-y-3">
+            <Card className="p-4 sm:p-5">
+              <h3 className="font-display text-[15px] font-bold text-ink-900">Activity timeline</h3>
+              <div className="mt-4 space-y-3">
                 {activity.length ? activity.map((item) => {
                   const metaItem = ACTIVITY_META[item.activity_type] || ACTIVITY_META.updated;
                   const Icon = metaItem.icon;
