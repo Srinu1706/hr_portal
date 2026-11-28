@@ -20,7 +20,12 @@ import { api } from '../../lib/api';
 import { Avatar, Button, Card, EmptyState, LoadingBlock, Progress, SearchInput, SectionTitle, StatCard } from '../../components/ui';
 import { DocumentDetailModal, EmployeeDocumentsModal, EmployeeFileGrid, UploadDocumentModal } from './document-ui';
 
-const COLORS = ['#10b981', '#f59e0b', '#f43f5e', '#6366f1'];
+const VERIFICATION_COLORS = {
+  verified: '#10b981',
+  pending: '#f59e0b',
+  rejected: '#f43f5e',
+  expired: '#6366f1',
+};
 const RING = ['#6366f1', '#8b5cf6'];
 
 export default function DocumentsDashboard() {
@@ -64,7 +69,9 @@ export default function DocumentsDashboard() {
 
   const summary = data?.summary || {};
   const pieData = useMemo(
-    () => (data?.verificationSummary || []).filter((s) => s.count > 0).map((s) => ({ name: s.label, value: s.count })),
+    () => (data?.verificationSummary || [])
+      .filter((s) => s.count > 0)
+      .map((s) => ({ name: s.label, value: s.count, color: VERIFICATION_COLORS[s.key] })),
     [data]
   );
   const completion = useMemo(() => {
@@ -159,16 +166,16 @@ export default function DocumentsDashboard() {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={46} outerRadius={72} paddingAngle={2}>
-                      {pieData.map((entry, i) => <Cell key={entry.name} fill={COLORS[i % COLORS.length]} />)}
+                      {pieData.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
                     </Pie>
                     <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
               <div className="mt-2 space-y-1.5">
-                {data.verificationSummary?.map((s, i) => (
+                {data.verificationSummary?.map((s) => (
                   <div key={s.key} className="flex items-center justify-between text-[11.5px]">
-                    <span className="flex items-center gap-2 text-slate-500"><span className="h-2 w-2 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />{s.label}</span>
+                    <span className="flex items-center gap-2 text-slate-500"><span className="h-2 w-2 rounded-full" style={{ background: VERIFICATION_COLORS[s.key] }} />{s.label}</span>
                     <span className="font-semibold text-ink-800">{s.count}</span>
                   </div>
                 ))}

@@ -99,7 +99,7 @@ export default function Resignations() {
               : 'Review employee resignation submissions, configure notice periods, and confirm exit dates.'}
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="secondary" icon={Clock} onClick={() => navigate('/offboarding/notice-periods')}>
             Notice Periods
           </Button>
@@ -127,7 +127,101 @@ export default function Resignations() {
             description="There are currently no resignation requests on file."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {resignations.map((r) => (
+                <article key={r.id} className="space-y-3 p-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-[13px] font-semibold text-ink-900">{r.first_name} {r.last_name}</p>
+                      <p className="break-words text-[11px] text-slate-400">{r.employee_code} · {r.department_name || 'Staff'}</p>
+                    </div>
+                    <Badge
+                      tone={
+                        r.status === 'approved'
+                          ? 'emerald'
+                          : r.status === 'rejected'
+                          ? 'rose'
+                          : 'amber'
+                      }
+                    >
+                      {r.status.toUpperCase()}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-[12px]">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Resignation Date</p>
+                      <p className="mt-1 break-words text-slate-600">{fmtDate(r.resignation_date)}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Proposed Last Day</p>
+                      <p className="mt-1 break-words text-slate-600">{fmtDate(r.proposed_last_working_day)}</p>
+                      {r.approved_last_working_day && (
+                        <p className="mt-0.5 break-words text-[11px] font-semibold text-emerald-600">
+                          Approved: {fmtDate(r.approved_last_working_day)}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Notice Status</p>
+                      <div className="mt-1"><Badge tone="sky">{(r.notice_status || 'serving').toUpperCase()}</Badge></div>
+                    </div>
+                    <div className="col-span-2 min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Reason</p>
+                      <p className="mt-1 break-words text-slate-600">{r.reason}</p>
+                    </div>
+                  </div>
+
+                  {manage && (
+                    <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                      {r.status === 'pending' ? (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={CheckCircle2}
+                            onClick={() =>
+                              setReviewModal({
+                                open: true,
+                                id: r.id,
+                                status: 'approved',
+                                lastDay: String(r.proposed_last_working_day).slice(0, 10),
+                                notes: '',
+                              })
+                            }
+                            className="text-emerald-600 hover:bg-emerald-50"
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={XCircle}
+                            onClick={() =>
+                              setReviewModal({
+                                open: true,
+                                id: r.id,
+                                status: 'rejected',
+                                lastDay: '',
+                                notes: '',
+                              })
+                            }
+                            className="text-rose-600 hover:bg-rose-50"
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="text-[11.5px] text-slate-400">Reviewed</span>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-[13px]">
               <thead className="bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                 <tr>
@@ -221,7 +315,8 @@ export default function Resignations() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Card>
 

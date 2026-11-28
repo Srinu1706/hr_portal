@@ -15,6 +15,7 @@
     "test:browser": "playwright test",
     "seed": "node server/src/seed.js",
     "migrate:roles": "node server/src/migrate-roles.js",
+    "migrate:account-profile": "node server/src/migrate-account-profile.js",
     "migrate:recruitment": "node server/src/migrate-recruitment.js",
     "migrate:phase3": "node server/src/migrate-phase3.js",
     "migrate:expenses": "node server/src/migrate-expenses.js",

@@ -197,12 +197,21 @@ export default function Goals() {
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400"><Filter size={12} />Target date</span>
-            <input id="goal-filter-from" name="from" aria-label="Target date from" type="date" className="input w-auto py-1.5 text-[12px]" value={filters.from} onChange={(e) => setFilter('from', e.target.value)} />
-            <span className="text-[11px] text-slate-400">to</span>
-            <input id="goal-filter-to" name="to" aria-label="Target date to" type="date" className="input w-auto py-1.5 text-[12px]" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} />
-            <span className="ml-auto text-[11px] text-slate-400">{total} goal{total === 1 ? '' : 's'}</span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="min-w-0 sm:max-w-md">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400"><Filter size={12} />Target date</p>
+              <div className="mt-1 grid grid-cols-2 gap-3">
+                <label htmlFor="goal-filter-from" className="min-w-0 text-[10px] font-medium text-slate-400">
+                  From
+                  <input id="goal-filter-from" name="from" aria-label="Target date from" type="date" className="input mt-1 w-full min-w-0 py-1.5 text-[12px]" value={filters.from} onChange={(e) => setFilter('from', e.target.value)} />
+                </label>
+                <label htmlFor="goal-filter-to" className="min-w-0 text-[10px] font-medium text-slate-400">
+                  To
+                  <input id="goal-filter-to" name="to" aria-label="Target date to" type="date" className="input mt-1 w-full min-w-0 py-1.5 text-[12px]" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} />
+                </label>
+              </div>
+            </div>
+            <span className="text-right text-[11px] text-slate-400 sm:pb-2">{total} goal{total === 1 ? '' : 's'}</span>
           </div>
         </div>
 

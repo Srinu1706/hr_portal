@@ -452,6 +452,7 @@ function EmployeeDashboard({ data, user }) {
   const attendanceRate = my?.attendanceRate ?? 0;
 
   const clock = async () => {
+    if (checkedIn && !window.confirm('Are you sure you want to clock out?')) return;
     setBusy(true);
     try {
       const res = await api.post(checkedIn ? '/attendance/check-out' : '/attendance/check-in');

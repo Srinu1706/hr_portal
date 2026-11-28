@@ -270,6 +270,42 @@ test('employee performance dashboard shows only personal metrics', async ({ page
   await expect(main.getByText('Organisation goal')).toHaveCount(0);
 });
 
+test('employee attendance calendar navigates months and stays responsive', async ({ page }) => {
+  await mockApi(page, 'employee');
+  await signIn(page, 'employee');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/attendance');
+
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Attendance calendar' })).toBeVisible();
+  await expect(main.getByRole('columnheader')).toHaveCount(7);
+  for (const label of ['Present', 'Absent', 'Saturday', 'Sunday', 'Future working day']) {
+    await expect(main.getByText(label, { exact: true })).toBeVisible();
+  }
+
+  const calendar = main.getByRole('grid');
+  const now = new Date();
+  await expect(calendar.getByRole('gridcell')).toHaveCount(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
+  const legendColors = {
+    Present: 'rgb(22, 163, 74)',
+    Absent: 'rgb(220, 38, 38)',
+    Saturday: 'rgb(59, 130, 246)',
+    Sunday: 'rgb(139, 92, 246)',
+    'Future working day': 'rgb(229, 231, 235)',
+  };
+  for (const [label, color] of Object.entries(legendColors)) {
+    await expect(main.getByText(label, { exact: true }).locator('span[aria-hidden="true"]')).toHaveCSS('background-color', color);
+  }
+  const previousMonth = await calendar.getAttribute('aria-label');
+  await main.getByRole('button', { name: 'Next month' }).click();
+  await expect(calendar).not.toHaveAttribute('aria-label', previousMonth);
+  const dimensions = await page.locator('html').evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+});
+
 for (const role of ['super_admin', 'ceo', 'administration', 'hr']) {
   test(`${roleNames[role]} performance dashboard keeps organisation-wide metrics`, async ({ page }) => {
     await mockApi(page, role);

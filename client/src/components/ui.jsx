@@ -484,20 +484,20 @@ export function EmptyState({ icon: Icon = Inbox, title = 'Nothing here yet', des
 export function StatCard({ label, value, sub, icon: Icon, tone = 'indigo', trend, loading }) {
   const t = TONE[tone] || TONE.indigo;
   return (
-    <Card hover className="relative overflow-hidden p-5">
+    <Card hover className="relative overflow-hidden p-3 sm:p-5">
       <div className={clsx('pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gradient-to-br opacity-[0.09]', t.grad)} />
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[12.5px] font-medium text-slate-500">{label}</p>
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-[11px] font-medium leading-snug text-slate-500 sm:text-[12.5px]">{label}</p>
           {loading ? (
             <div className="skeleton mt-2 h-8 w-20" />
           ) : (
-            <p className="mt-1.5 font-display text-[26px] font-bold leading-none tracking-tight text-ink-900 tabular">{value}</p>
+            <p className="mt-1.5 break-words font-display text-[20px] font-bold leading-tight tracking-tight text-ink-900 tabular sm:text-[26px] sm:leading-none">{value}</p>
           )}
-          {sub && <p className="mt-2 text-[11.5px] font-medium text-slate-400">{sub}</p>}
+          {sub && <p className="mt-2 break-words text-[10px] font-medium leading-snug text-slate-400 sm:text-[11.5px]">{sub}</p>}
         </div>
-        <div className={clsx('grid h-11 w-11 shrink-0 place-items-center rounded-xl border', t.soft)}>
-          <Icon size={19} />
+        <div className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-lg border sm:h-11 sm:w-11 sm:rounded-xl', t.soft)}>
+          <Icon size={17} />
         </div>
       </div>
       {trend && (

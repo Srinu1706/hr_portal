@@ -428,8 +428,8 @@ router.post(
         const [empRes] = await conn.query(`
           INSERT INTO hrm_employees
             (employee_code, first_name, last_name, email, phone, gender, date_of_birth, address, city, country,
-             department_id, designation, employment_type, status, join_date, salary, avatar_color, bio)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'probation',?,?, 'sky', 'Onboarded via Aurora HR Portal')
+             department_id, designation, employment_type, status, join_date, salary, emergency_contact_number, avatar_color, bio)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'probation',?,?,?, 'sky', 'Onboarded via Aurora HR Portal')
         `, [
           employeeCode,
           first_name || (candidate ? candidate.full_name.split(' ')[0] : 'New'),
@@ -446,6 +446,7 @@ router.post(
           record.employment_type,
           record.joining_date,
           offer ? Math.round((Number(offer.annual_salary) / 12) * 100) / 100 : 0,
+          emergency_contact_number || null,
         ]);
 
         employeeId = empRes.insertId;
@@ -468,9 +469,10 @@ router.post(
               phone = COALESCE(?, phone),
               date_of_birth = COALESCE(?, date_of_birth),
               gender = COALESCE(?, gender),
-              address = COALESCE(?, address)
+              address = COALESCE(?, address),
+              emergency_contact_number = COALESCE(?, emergency_contact_number)
           WHERE id = ?
-        `, [first_name, last_name, phone, date_of_birth, gender, current_address, employeeId]);
+        `, [first_name, last_name, phone, date_of_birth, gender, current_address, emergency_contact_number || null, employeeId]);
       }
 
       // Upsert Education

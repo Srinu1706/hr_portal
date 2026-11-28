@@ -8,7 +8,16 @@ const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
 const permissionOverrides = new Map();
 
 vi.mock('../../server/src/db.js', () => ({
-  default: { query: poolQuery },
+  default: {
+    query: poolQuery,
+    getConnection: async () => ({
+      query: poolQuery,
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    }),
+  },
   testConnection: vi.fn(),
 }));
 
@@ -92,6 +101,83 @@ beforeAll(async () => {
   });
 });
 
+describe('Account profile details', () => {
+  it('returns and saves employee personal details through the account profile', async () => {
+    const token = await tokenFor('employee');
+    const account = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    expect(account.body.employee).toMatchObject({
+      companyEmail: 'employee@company.test',
+      stipend: 1500,
+      fatherName: 'Parent One',
+      motherName: 'Parent Two',
+      emergencyNumber: '555-0100',
+    });
+
+    poolQuery.mockClear();
+    const response = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        fatherName: 'Updated Father',
+        motherName: 'Updated Mother',
+        emergencyNumber: '555-0199',
+        role: 'HR Associate',
+        joiningDate: '2024-03-15',
+        stipend: 1800,
+      });
+
+    expect(response.status).toBe(200);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes(
+      'UPDATE hrm_employees SET father_name = ?, mother_name = ?, emergency_contact_number = ?, designation = ?, join_date = ?, salary = ?'
+    ))).toBe(true);
+  });
+
+  it('creates and links an employee profile when an account has none', async () => {
+    const token = await tokenFor('hr');
+    const response = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'HR Test',
+        avatarColor: 'sky',
+        role: 'HR Associate',
+        joiningDate: '2024-03-15',
+        stipend: 1800,
+        fatherName: 'Parent One',
+        motherName: 'Parent Two',
+        emergencyNumber: '555-0199',
+        employeeCode: '',
+        department: 'Test department',
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.employee).toMatchObject({
+      code: 'EMP-1001',
+      role: 'HR Associate',
+      department: 'Test department',
+      stipend: 1800,
+    });
+    expect(response.body.user.employeeId).toBe(9001);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO hrm_employees'))).toBe(true);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE hrm_users SET employee_id = ?'))).toBe(true);
+  });
+
+  it('rejects invalid joining dates and negative stipends in profile updates', async () => {
+    const token = await tokenFor('employee');
+    const invalidDate = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ joiningDate: '2024-02-31' });
+    const negativeStipend = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ stipend: -1 });
+
+    expect(invalidDate.status).toBe(400);
+    expect(negativeStipend.status).toBe(400);
+  });
+});
+
 beforeEach(() => {
   permissionOverrides.clear();
   poolQuery.mockReset();
@@ -104,6 +190,41 @@ beforeEach(() => {
     if (query.includes('FROM hrm_users WHERE id = ? LIMIT 1')) {
       return [users.filter((user) => user.id === Number(params[0])), []];
     }
+    if (query.includes('FROM hrm_users WHERE id = ?') && query.startsWith('SELECT *')) {
+      return [users.filter((user) => user.id === Number(params[0])), []];
+    }
+    if (query.startsWith('UPDATE hrm_users SET name = ?')) {
+      const user = users.find((item) => item.id === Number(params[2]));
+      if (user) user.name = params[0];
+      return [{ affectedRows: 1 }, []];
+    }
+    if (query.startsWith('UPDATE hrm_users SET employee_id = ?')) {
+      const user = users.find((item) => item.id === Number(params[1]));
+      if (user) user.employee_id = Number(params[0]);
+      return [{ affectedRows: 1 }, []];
+    }
+    if (query.includes('FROM hrm_departments WHERE name = ?')) {
+      return [[{ id: 1 }], []];
+    }
+    if (query.includes('AS maxCode') && query.includes('FROM hrm_employees')) {
+      return [[{ maxCode: 1000 }], []];
+    }
+    if (query.includes('SELECT e.id, e.employee_code') && query.includes('FROM hrm_employees e LEFT JOIN hrm_departments d')) {
+      return [[{
+        id: Number(params[0]),
+        employee_code: 'EMP-1001',
+        designation: 'HR Associate',
+        join_date: '2024-03-15',
+        salary: 1800,
+        email: 'hr@example.test',
+        father_name: 'Parent One',
+        mother_name: 'Parent Two',
+        emergency_contact_number: '555-0199',
+        department_id: 1,
+        department_name: 'Test department',
+        department_color: 'indigo',
+      }], []];
+    }
     if (query.includes('FROM hrm_users u') && query.includes('WHERE u.id = ?')) {
       const user = users.find((item) => item.id === Number(params[0]));
       return [[{
@@ -111,6 +232,11 @@ beforeEach(() => {
         employee_code: user?.employee_id ? 'EMP-TEST' : null,
         designation: 'Test employee',
         join_date: '2024-01-01',
+        employee_email: user?.employee_id ? 'employee@company.test' : null,
+        salary: user?.employee_id ? 1500 : null,
+        father_name: user?.employee_id ? 'Parent One' : null,
+        mother_name: user?.employee_id ? 'Parent Two' : null,
+        emergency_contact_number: user?.employee_id ? '555-0100' : null,
         department_id: user?.employee_id ? 1 : null,
         employee_name: user?.employee_id ? 'Employee Test' : null,
         department_name: user?.employee_id ? 'Test department' : null,
@@ -636,12 +762,13 @@ describe('API validation and error handling', () => {
     const profile = await request(app)
       .patch('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`)
-      .send({ email: 'not-an-email' });
+      .send({ email: 'updated@example.com' });
     const passwordChange = await request(app)
       .patch('/api/auth/password')
       .set('Authorization', `Bearer ${token}`)
       .send({ currentPassword: 'anything', newPassword: 'short' });
     expect(profile.status).toBe(400);
+    expect(profile.body.message).toMatch(/email addresses cannot be changed/i);
     expect(passwordChange.status).toBe(400);
   });
 
@@ -966,3 +1093,4 @@ describe('Employee Helpdesk access control and validation', () => {
     expect(number).toBe(`HR-${new Date().getFullYear()}-0012`);
   });
 });
+

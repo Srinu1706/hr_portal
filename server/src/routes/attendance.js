@@ -80,6 +80,14 @@ router.get(
 
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const [rows] = await pool.query(`${SELECT} ${clause} ORDER BY a.date DESC, e.first_name ASC`, params);
+    let employeeStartDate = null;
+    if (!canViewAll && req.user.employeeId) {
+      const [[employee]] = await pool.query(
+        'SELECT join_date FROM hrm_employees WHERE id = ?',
+        [req.user.employeeId]
+      );
+      employeeStartDate = employee?.join_date || null;
+    }
 
     const summary = rows.reduce(
       (acc, r) => {
@@ -90,7 +98,7 @@ router.get(
       { total: 0, present: 0, late: 0, remote: 0, absent: 0, 'half-day': 0 }
     );
 
-    res.json({ data: rows, summary, range: rangeLabel });
+    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate });
   })
 );
 

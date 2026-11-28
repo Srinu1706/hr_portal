@@ -134,7 +134,7 @@ export default function ExpenseDashboard() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Total expenses" value={loading ? '—' : stats.totalClaims ?? 0} sub="Claims in this period" icon={Receipt} tone="indigo" loading={loading} />
         <StatCard label="Total amount claimed" value={loading ? '—' : expenseMoney(stats.totalClaimed)} sub="Across all claims" icon={DollarSign} tone="violet" loading={loading} />
         <StatCard label="Pending approvals" value={loading ? '—' : stats.pending ?? 0} sub={expenseMoney(stats.pendingAmount)} icon={Clock3} tone="amber" loading={loading} />

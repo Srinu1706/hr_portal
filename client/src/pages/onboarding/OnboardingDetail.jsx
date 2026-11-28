@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -56,6 +56,7 @@ export default function OnboardingDetail() {
   const [activeTab, setActiveTab] = useState('checklist'); // checklist | personal_info | documents | bank
   const [uploadModal, setUploadModal] = useState({ open: false, taskId: null, docType: 'identity_proof', title: '' });
   const [fileToUpload, setFileToUpload] = useState(null);
+  const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [submittingInfo, setSubmittingInfo] = useState(false);
 
@@ -185,6 +186,11 @@ export default function OnboardingDetail() {
     }
   };
 
+  const closeUploadModal = () => {
+    setUploadModal((current) => ({ ...current, open: false }));
+    setFileToUpload(null);
+  };
+
   const verifyDoc = async (docId, status, rejection_reason = '') => {
     try {
       await api.patch(`/onboarding/documents/${docId}/verify`, { status, rejection_reason });
@@ -217,16 +223,16 @@ export default function OnboardingDetail() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/onboarding')} className="!p-2.5" />
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-display text-xl font-bold tracking-tight text-ink-900">{displayName}</h1>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="break-words font-display text-xl font-bold tracking-tight text-ink-900">{displayName}</h1>
               {record.employee_code && (
                 <span className="text-[11px] font-bold text-brand-600 bg-brand-50 px-2 py-0.5 rounded-full">
                   {record.employee_code}
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[13px] text-slate-500">
+            <p className="mt-1 break-words text-[13px] text-slate-500">
               {record.designation} · {record.department_name || 'General Operations'} · Joining: {fmtDate(record.joining_date)}
             </p>
           </div>
@@ -250,7 +256,7 @@ export default function OnboardingDetail() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 text-[13px] font-medium text-slate-500 gap-6">
+      <div className="flex flex-wrap border-b border-slate-200 text-[13px] font-medium text-slate-500 gap-x-5 gap-y-1">
         <button
           onClick={() => setActiveTab('checklist')}
           className={`pb-3 font-semibold transition ${
@@ -294,13 +300,13 @@ export default function OnboardingDetail() {
             const catTasks = tasks.filter((t) => t.category === cat);
             if (!catTasks.length) return null;
             return (
-              <Card key={cat} className="p-5">
+              <Card key={cat} className="p-4 sm:p-5">
                 <SectionTitle title={cat} description="Review each verification checkpoint." />
                 <div className="mt-4 divide-y divide-slate-100">
                   {catTasks.map((t) => (
-                    <div key={t.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
+                    <div key={t.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`grid h-5 w-5 place-items-center rounded-full text-[11px] ${
                               t.status === 'completed'
@@ -310,20 +316,20 @@ export default function OnboardingDetail() {
                           >
                             {t.status === 'completed' ? '✓' : '•'}
                           </span>
-                          <span className="font-semibold text-ink-900 text-[13px]">{t.title}</span>
+                          <span className="break-words font-semibold text-ink-900 text-[13px]">{t.title}</span>
                           {t.is_mandatory && (
                             <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.2 rounded font-bold">
                               Mandatory
                             </span>
                           )}
                         </div>
-                        {t.description && <p className="text-[12px] text-slate-400 ml-7">{t.description}</p>}
+                        {t.description && <p className="ml-7 break-words text-[12px] text-slate-400">{t.description}</p>}
                         {t.rejection_reason && (
-                          <p className="text-[11px] text-rose-500 ml-7 mt-0.5">Rejected: {t.rejection_reason}</p>
+                          <p className="ml-7 mt-0.5 break-words text-[11px] text-rose-500">Rejected: {t.rejection_reason}</p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                         <Badge
                           tone={
                             t.status === 'completed'
@@ -342,14 +348,15 @@ export default function OnboardingDetail() {
                             variant="secondary"
                             size="sm"
                             icon={Upload}
-                            onClick={() =>
+                            onClick={() => {
+                              setFileToUpload(null);
                               setUploadModal({
                                 open: true,
                                 taskId: t.id,
                                 docType: docTypeForTask(t.title),
                                 title: t.title,
-                              })
-                            }
+                              });
+                            }}
                           >
                             Upload Proof
                           </Button>
@@ -366,7 +373,7 @@ export default function OnboardingDetail() {
 
       {/* Tab 2: Personal & Educational Form */}
       {activeTab === 'personal_info' && (
-        <Card className="p-6">
+        <Card className="p-4 sm:p-6">
           <form onSubmit={handleSaveInfo} className="space-y-6">
             <div>
               <SectionTitle title="Personal Details" description="Verified employee identity and contact records." />
@@ -456,21 +463,22 @@ export default function OnboardingDetail() {
 
       {/* Tab 3: Documents Vault */}
       {activeTab === 'documents' && (
-        <Card className="p-6">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+        <Card className="p-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
             <SectionTitle title="Uploaded Documents" description="Secure storage with authenticated access." />
             <Button
               variant="primary"
               icon={Upload}
               size="sm"
-              onClick={() =>
+              onClick={() => {
+                setFileToUpload(null);
                 setUploadModal({
                   open: true,
                   taskId: null,
                   docType: 'other',
                   title: 'New Document Upload',
-                })
-              }
+                });
+              }}
             >
               Upload New Document
             </Button>
@@ -483,10 +491,10 @@ export default function OnboardingDetail() {
           ) : (
             <div className="mt-4 divide-y divide-slate-100">
               {documents.map((doc) => (
-                <div key={doc.id} className="py-3 flex flex-wrap items-center justify-between gap-4">
-                  <div>
+                <div key={doc.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold text-ink-900 text-[13px]">{doc.title}</p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="break-all text-[11px] text-slate-400">
                       {doc.original_filename} · {doc.doc_type.replace('_', ' ')} · Uploaded {fmtDate(doc.uploaded_at)}
                     </p>
                     {doc.rejection_reason && (
@@ -494,7 +502,7 @@ export default function OnboardingDetail() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={doc.status === 'verified' ? 'emerald' : doc.status === 'rejected' ? 'rose' : 'sky'}>
                       {doc.status.toUpperCase()}
                     </Badge>
@@ -541,7 +549,7 @@ export default function OnboardingDetail() {
 
       {/* Tab 4: Bank Details (Protected) */}
       {activeTab === 'bank' && manage && (
-        <Card className="p-6">
+        <Card className="p-4 sm:p-6">
           <SectionTitle title="Bank Account & Payroll Credentials" description="Encrypted and restricted access." />
           <div className="mt-4 grid gap-4 sm:grid-cols-2 max-w-2xl">
             <Input
@@ -581,17 +589,17 @@ export default function OnboardingDetail() {
       {/* Upload Modal */}
       <Modal
         open={uploadModal.open}
-        onClose={() => setUploadModal({ ...uploadModal, open: false })}
+        onClose={closeUploadModal}
         title="Upload Verification Document"
         subtitle="Accepted formats: PDF, JPG, PNG, DOC, DOCX up to 10MB."
         icon={Upload}
         size="md"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setUploadModal({ ...uploadModal, open: false })}>
+            <Button variant="secondary" onClick={closeUploadModal}>
               Cancel
             </Button>
-            <Button variant="primary" loading={uploading} icon={CheckCircle2} onClick={handleUploadDoc}>
+            <Button variant="primary" loading={uploading} disabled={!fileToUpload} icon={CheckCircle2} onClick={handleUploadDoc}>
               Upload Document
             </Button>
           </>
@@ -621,14 +629,31 @@ export default function OnboardingDetail() {
             placeholder="e.g. Passport Copy"
           />
           <div>
-            <label htmlFor="onboarding-document-file" className="block text-[12px] font-semibold text-slate-700 mb-1.5">Select File</label>
+            <p className="mb-1.5 block text-[12px] font-semibold text-slate-700">Select File</p>
             <input
               id="onboarding-document-file"
               name="document_file"
               type="file"
-              onChange={(e) => setFileToUpload(e.target.files[0])}
-              className="w-full text-[13px] text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-[12px] file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
+              ref={fileInputRef}
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => setFileToUpload(e.target.files?.[0] || null)}
+              className="sr-only"
             />
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-controls="onboarding-document-file"
+                className="rounded-xl bg-brand-50 px-4 py-2 text-[12px] font-semibold text-brand-700 transition hover:bg-brand-100"
+              >
+                Choose File
+              </button>
+              <span className="min-w-0 truncate text-[13px] text-slate-500" aria-live="polite">
+                {fileToUpload?.name || 'No file chosen'}
+              </span>
+            </div>
+            {!fileToUpload && <p className="mt-1.5 text-xs text-slate-400">Choose a file to enable upload.</p>}
           </div>
         </div>
       </Modal>

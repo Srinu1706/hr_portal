@@ -112,7 +112,8 @@ export default function PerformanceDashboard() {
     return Array.from({ length: 12 }, (_, index) => {
       const d = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      return { month: key, label: monthShort(key), count: map.get(key) || 0 };
+      const axisLabel = `${d.toLocaleDateString('en-US', { month: 'short' })} '${String(d.getFullYear()).slice(-2)}`;
+      return { month: key, label: monthShort(key), axisLabel, count: map.get(key) || 0 };
     });
   }, [data]);
 
@@ -187,9 +188,12 @@ export default function PerformanceDashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthly} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} interval={1} />
+                  <XAxis dataKey="axisLabel" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} interval={1} />
                   <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#94a3b8' }} />
-                  <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }} />
+                  <Tooltip
+                    labelFormatter={(_, payload) => payload?.[0]?.payload?.label || _}
+                    contentStyle={{ borderRadius: 12, border: '1px solid #e2e8f0', fontSize: 12 }}
+                  />
                   <Bar dataKey="count" name="Goals completed" fill="#6366f1" radius={[5, 5, 0, 0]} maxBarSize={34} />
                 </BarChart>
               </ResponsiveContainer>

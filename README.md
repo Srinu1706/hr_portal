@@ -92,7 +92,7 @@ The same permission system drives both the **sidebar navigation** and the **API 
 
 **Attendance**
 - **Manager view:** daily or monthly records, department and status filters, present/late/remote/absent stats, client-side pagination, CSV export, and server-side manual marking/correction.
-- **Employee view:** live clock card, check-in/check-out, today’s hours, monthly rate, personal history.
+- **Employee view:** live clock card, check-in/check-out, a monthly attendance calendar, monthly rate, and personal history. Past working days without a record show as absent; weekends, future days and dates before employment are excluded.
 - Late is automatically flagged after 09:15. Check-out calculates hours, deducting lunch for shifts over six hours.
 - Duplicate check-ins and double check-outs are rejected.
 

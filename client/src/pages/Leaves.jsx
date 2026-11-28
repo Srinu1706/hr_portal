@@ -449,13 +449,14 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
     if (!form.startDate || !form.endDate) { setError('Please choose your dates.'); return; }
     if (new Date(form.endDate) < new Date(form.startDate)) { setError('End date cannot be before the start date.'); return; }
     if (manager && !form.employeeId) { setError('Please choose an employee.'); return; }
+    if (!form.reason.trim()) { setError('Please provide a reason for your leave request.'); return; }
     setSaving(true);
     try {
       await api.post('/leaves', {
         type: form.type,
         startDate: form.startDate,
         endDate: form.endDate,
-        reason: form.reason,
+        reason: form.reason.trim(),
         ...(manager ? { employeeId: Number(form.employeeId) } : {}),
       });
       toast.success('Leave request submitted for approval.');
@@ -518,8 +519,8 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
             <span className="font-bold text-brand-700">{days} day{days === 1 ? '' : 's'}</span>
           </div>
         )}
-        <Field label="Reason" hint="A short note helps your manager plan coverage." htmlFor="leave-reason">
-          <textarea id="leave-reason" name="reason" className="input min-h-[90px] resize-y" value={form.reason} onChange={set('reason')} placeholder="A little context about your time off…" />
+        <Field label="Reason" required hint="Required — briefly explain your time off." htmlFor="leave-reason">
+          <textarea id="leave-reason" name="reason" required className="input min-h-[90px] resize-y" value={form.reason} onChange={set('reason')} placeholder="A little context about your time off…" />
         </Field>
       </div>
     </Modal>

@@ -27,6 +27,16 @@ export default function Settings() {
   const toast = useToast();
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState({ name: user?.name || '', email: user?.email || '', avatarColor: user?.avatarColor || 'indigo' });
+  const [employeeProfile, setEmployeeProfile] = useState({
+    fatherName: '',
+    motherName: '',
+    emergencyNumber: '',
+    role: '',
+    joiningDate: '',
+    stipend: '',
+    employeeCode: '',
+    department: '',
+  });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -41,6 +51,21 @@ export default function Settings() {
   }, []);
 
   useEffect(() => {
+    if (account?.employee) {
+      setEmployeeProfile({
+        fatherName: account.employee.fatherName || '',
+        motherName: account.employee.motherName || '',
+        emergencyNumber: account.employee.emergencyNumber || '',
+        role: account.employee.role || '',
+        joiningDate: account.employee.joinDate || '',
+        stipend: account.employee.stipend == null ? '' : String(account.employee.stipend),
+        employeeCode: account.employee.code || '',
+        department: account.employee.department || '',
+      });
+    }
+  }, [account]);
+
+  useEffect(() => {
     if (user) setProfile({ name: user.name, email: user.email, avatarColor: user.avatarColor || 'indigo' });
   }, [user]);
 
@@ -49,8 +74,25 @@ export default function Settings() {
     if (!profile.name.trim()) { setProfileError('Your name cannot be empty.'); return; }
     setProfileSaving(true);
     try {
-      const res = await api.patch('/auth/profile', profile);
+      const res = await api.patch('/auth/profile', {
+        name: profile.name,
+        avatarColor: profile.avatarColor,
+        ...employeeProfile,
+      });
       updateUser(res.user);
+      setAccount((current) => ({ ...(current || {}), user: res.user, employee: res.employee }));
+      if (res.employee) {
+        setEmployeeProfile({
+          fatherName: res.employee.fatherName || '',
+          motherName: res.employee.motherName || '',
+          emergencyNumber: res.employee.emergencyNumber || '',
+          role: res.employee.role || '',
+          joiningDate: res.employee.joinDate || '',
+          stipend: res.employee.stipend == null ? '' : String(res.employee.stipend),
+          employeeCode: res.employee.code || '',
+          department: res.employee.department || '',
+        });
+      }
       toast.success('Profile updated.');
       refresh();
     } catch (err) {
@@ -117,9 +159,15 @@ export default function Settings() {
                 <SectionTitle title="Personal details" description="This is how you appear across Aurora." />
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input label="Full name" icon={UserRound} value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} />
-                  <Input label="Email address" icon={Mail} type="email" value={profile.email} onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))} />
-                  <Field label="Employee ID" htmlFor="settings-employee-id"><Input id="settings-employee-id" name="employee_id" value={employee?.code || '—'} disabled /></Field>
-                  <Field label="Department" htmlFor="settings-department"><Input id="settings-department" name="department" value={employee?.department || '—'} disabled /></Field>
+                  <Input label="Company email" icon={Mail} type="email" value={employee?.companyEmail || profile.email} disabled />
+                  <Input label="Role" icon={IdCard} value={employeeProfile.role} onChange={(e) => setEmployeeProfile((p) => ({ ...p, role: e.target.value }))} />
+                  <Input label="Father's name" value={employeeProfile.fatherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, fatherName: e.target.value }))} />
+                  <Input label="Mother's name" value={employeeProfile.motherName} onChange={(e) => setEmployeeProfile((p) => ({ ...p, motherName: e.target.value }))} />
+                  <Input label="Emergency number" type="tel" value={employeeProfile.emergencyNumber} onChange={(e) => setEmployeeProfile((p) => ({ ...p, emergencyNumber: e.target.value }))} />
+                  <Field label="Employee ID" htmlFor="settings-employee-id"><Input id="settings-employee-id" name="employee_id" value={employeeProfile.employeeCode} onChange={(e) => setEmployeeProfile((p) => ({ ...p, employeeCode: e.target.value }))} /></Field>
+                  <Field label="Department" htmlFor="settings-department"><Input id="settings-department" name="department" value={employeeProfile.department} onChange={(e) => setEmployeeProfile((p) => ({ ...p, department: e.target.value }))} /></Field>
+                  <Input label="Joining date" type="date" value={employeeProfile.joiningDate} onChange={(e) => setEmployeeProfile((p) => ({ ...p, joiningDate: e.target.value }))} />
+                  <Input label="Stipend" type="number" min="0" step="0.01" value={employeeProfile.stipend} onChange={(e) => setEmployeeProfile((p) => ({ ...p, stipend: e.target.value }))} />
                 </div>
                 <div className="mt-4">
                   <p className="label">Avatar colour</p>
