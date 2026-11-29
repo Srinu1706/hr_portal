@@ -55,7 +55,8 @@ router.get(
         SELECT COUNT(*) AS total,
                COALESCE(SUM(status = 'pending'), 0) AS pending,
                COALESCE(SUM(status = 'approved'), 0) AS approved,
-               COALESCE(SUM(status = 'rejected'), 0) AS rejected
+               COALESCE(SUM(status = 'rejected'), 0) AS rejected,
+               COALESCE(SUM(status = 'cancelled'), 0) AS cancelled
         FROM hrm_leaves
       `);
       stats = row;

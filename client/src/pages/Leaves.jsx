@@ -61,6 +61,7 @@ function StatusTabs({ value, onChange, manager, stats }) {
         { key: 'pending', label: 'Pending', count: manager ? stats?.pending : undefined },
         { key: 'approved', label: 'Approved', count: manager ? stats?.approved : undefined },
         { key: 'rejected', label: 'Rejected', count: manager ? stats?.rejected : undefined },
+        { key: 'cancelled', label: 'Cancelled', count: manager ? stats?.cancelled : undefined },
       ]}
     />
   );
@@ -485,7 +486,7 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
             label="Employee"
             required
             value={form.employeeId}
-            onChange={(value) => set('employeeId', value)}
+            onChange={(employeeId) => setForm((current) => ({ ...current, employeeId }))}
             employees={employees}
             hint="Search by name, employee ID, designation or department."
           />

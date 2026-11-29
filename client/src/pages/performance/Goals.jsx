@@ -320,7 +320,8 @@ export default function Goals() {
         onClose={() => setDetailsId(null)}
         goalId={detailsId}
         canManage={canManage}
-        canProgress={canManage || canSelf}
+        canProgress={canSelf}
+        employeeId={user?.employeeId}
         onEdit={(goal) => { setDetailsId(null); setEditGoal(goal); setFormOpen(true); }}
         onProgress={(goal) => { setDetailsId(null); setProgressGoal(goal); }}
         onChanged={() => load()}

@@ -357,10 +357,29 @@ function PayslipModal({ id, onClose }) {
   const slip = data?.payslip;
   const emp = data?.employee;
   const gross = slip ? Number(slip.basic) + Number(slip.allowances) + Number(slip.bonus) : 0;
+  const printPayslip = () => {
+    const previousTitle = document.title;
+    const employeeName = `${emp?.first_name || ''} ${emp?.last_name || ''}`.trim();
+    const restoreTitle = () => {
+      document.title = previousTitle;
+      document.body.classList.remove('payslip-printing');
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+
+    document.title = `Payslip - ${employeeName} - ${monthLabel(slip.month)}`;
+    document.body.classList.add('payslip-printing');
+    window.addEventListener('afterprint', restoreTitle, { once: true });
+    try {
+      window.print();
+    } catch (error) {
+      restoreTitle();
+      throw error;
+    }
+  };
 
   return (
-    <Modal open onClose={onClose} size="md" title="Payslip" subtitle={slip ? `${monthLabel(slip.month)} · ${emp?.first_name} ${emp?.last_name}` : 'Loading…'} icon={Receipt}
-      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{slip && <Button variant="primary" icon={FileText} onClick={() => window.print()}>Print payslip</Button>}</>}
+    <Modal open onClose={onClose} size="md" title="Payslip" subtitle={slip ? `${monthLabel(slip.month)} · ${emp?.first_name} ${emp?.last_name}` : 'Loading…'} icon={Receipt} containerClassName="payslip-print-container"
+      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{slip && <Button variant="primary" icon={FileText} onClick={printPayslip}>Print payslip</Button>}</>}
     >
       {!data ? (
         <LoadingBlock label="Preparing payslip…" />

@@ -181,18 +181,12 @@ async function recomputeReimbursementState(conn, expenseId) {
   );
 }
 
-async function checkReceiptAndPolicy({ categoryId, amount, attachmentCount, settings, isDraft }) {
+async function checkExpensePolicy({ categoryId, amount }) {
   const category = await loadCategory(categoryId);
   if (!category) throw new ApiError(400, 'Please choose a valid expense category.');
   if (!Number(category.is_active)) throw new ApiError(400, 'That expense category is no longer active.');
   if (category.max_claim_amount != null && amount > Number(category.max_claim_amount))
     throw new ApiError(400, `The maximum claim for ${category.name} is ${Number(category.max_claim_amount).toLocaleString()}.`);
-  if (!isDraft) {
-    const threshold = money(settings.receipt_threshold_amount || 0);
-    const required = Number(category.receipt_required) === 1 || (threshold > 0 && amount >= threshold);
-    if (required && attachmentCount < 1)
-      throw new ApiError(400, `A receipt is required for ${category.name} claims${threshold > 0 ? ` of ${threshold.toLocaleString()} or more` : ''}.`);
-  }
   return category;
 }
 
@@ -1200,13 +1194,7 @@ router.post(
         departmentId = deptId;
       }
 
-      await checkReceiptAndPolicy({
-        categoryId,
-        amount,
-        attachmentCount: files.length,
-        settings,
-        isDraft: asDraft,
-      });
+      await checkExpensePolicy({ categoryId, amount });
 
       const conn = await pool.getConnection();
       let createdId;
@@ -1314,14 +1302,9 @@ router.put(
       );
       const kept = attachments.filter((a) => !removeIds.includes(a.id));
       const totalAfter = kept.length + files.length;
-      const isDraft = claim.approval_status === 'draft';
-      await checkReceiptAndPolicy({
-        categoryId,
-        amount,
-        attachmentCount: totalAfter,
-        settings,
-        isDraft,
-      });
+      const requestedDraft = String(req.body?.asDraft || '') === '1' || req.body?.asDraft === true;
+      const isDraft = claim.approval_status === 'draft' || requestedDraft;
+      await checkExpensePolicy({ categoryId, amount });
       if (totalAfter > Number(settings.max_attachments_per_expense || 5))
         throw new ApiError(400, `You can attach up to ${settings.max_attachments_per_expense || 5} receipts per claim.`);
 
@@ -1401,18 +1384,7 @@ router.post(
     if (!['draft', 'clarification_required'].includes(claim.approval_status))
       throw new ApiError(400, 'This claim is not in a submittable state.');
 
-    const settings = await getSettings();
-    const [[countRow]] = await pool.query(
-      'SELECT COUNT(*) AS count FROM expense_attachments WHERE expense_id = ?',
-      [id]
-    );
-    await checkReceiptAndPolicy({
-      categoryId: claim.category_id,
-      amount: money(claim.amount),
-      attachmentCount: Number(countRow.count),
-      settings,
-      isDraft: false,
-    });
+    await checkExpensePolicy({ categoryId: claim.category_id, amount: money(claim.amount) });
 
     const conn = await pool.getConnection();
     try {

@@ -235,50 +235,50 @@ export default function RecruitmentJobs() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
+            <table className="w-full min-w-[1200px]">
+              <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
-                  <th>Vacancy</th>
-                  <th>Department</th>
-                  <th>Type / mode</th>
-                  <th>Openings</th>
-                  <th>Applications</th>
-                  <th>Deadline</th>
-                  <th>Status</th>
-                  <th className="text-right">Actions</th>
+                  <th className="table-head min-w-[220px]">Vacancy</th>
+                  <th className="table-head min-w-[160px]">Department</th>
+                  <th className="table-head min-w-[160px]">Type / mode</th>
+                  <th className="table-head min-w-[100px] text-center">Openings</th>
+                  <th className="table-head min-w-[130px]">Applications</th>
+                  <th className="table-head min-w-[150px]">Deadline</th>
+                  <th className="table-head w-[1%]">Status</th>
+                  <th className="table-head w-[1%] text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {rows.map((job) => (
                   <tr key={job.id}>
-                    <td>
+                    <td className="table-cell">
                       <button onClick={() => navigate(`/recruitment/jobs/${job.id}`)} className="text-left">
                         <p className="font-semibold text-ink-800 hover:text-brand-600">{job.title}</p>
                         <p className="mt-0.5 text-[11.5px] text-slate-400">{job.job_code}</p>
                       </button>
                     </td>
-                    <td>
+                    <td className="table-cell">
                       <span className="inline-flex items-center gap-1.5 text-slate-600">
                         <Building2 size={14} className="text-slate-400" />
                         {job.department_name || 'Unassigned'}
                       </span>
                     </td>
-                    <td className="text-slate-600">
+                    <td className="table-cell text-slate-600">
                       {pretty(job.employment_type)}
                       <span className="mx-1 text-slate-300">·</span>
                       {pretty(job.work_mode)}
                     </td>
-                    <td className="font-semibold text-ink-700">{job.vacancies}</td>
-                    <td>
+                    <td className="table-cell text-center font-semibold text-ink-700">{job.vacancies}</td>
+                    <td className="table-cell">
                       <span className="inline-flex items-center gap-1.5 text-slate-600">
                         <Users size={14} className="text-slate-400" />
                         {job.application_count}
                       </span>
                     </td>
-                    <td className="text-slate-600">{job.application_deadline ? fmtDate(job.application_deadline) : '—'}</td>
-                    <td><Badge tone={JOB_STATUS_TONE[job.status]}>{pretty(job.status)}</Badge></td>
-                    <td>
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="table-cell text-slate-600">{job.application_deadline ? fmtDate(job.application_deadline) : '—'}</td>
+                    <td className="table-cell w-[1%]"><Badge tone={JOB_STATUS_TONE[job.status]}>{pretty(job.status)}</Badge></td>
+                    <td className="table-cell w-[1%]">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <Button size="icon" variant="ghost" onClick={() => navigate(`/recruitment/jobs/${job.id}`)} title="View details">
                           <Eye size={15} />
                         </Button>

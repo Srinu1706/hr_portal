@@ -174,7 +174,7 @@ export default function Departments() {
         </p>
       </Modal>
 
-      {detailId && <DepartmentDetail id={detailId} onClose={() => setDetailId(null)} onEdit={(d) => { setDetailId(null); setEditing(d); setFormOpen(true); }} />}
+      {detailId && <DepartmentDetail id={detailId} onClose={() => setDetailId(null)} />}
     </div>
   );
 }
@@ -242,15 +242,13 @@ function DepartmentForm({ open, onClose, editing, onSaved }) {
   );
 }
 
-function DepartmentDetail({ id, onClose, onEdit }) {
+function DepartmentDetail({ id, onClose }) {
   const [data, setData] = useState(null);
   useEffect(() => { api.get(`/departments/${id}`).then(setData).catch(() => {}); }, [id]);
 
   const dept = data?.department;
   return (
-    <Modal open onClose={onClose} size="lg" title={dept?.name || 'Department'} subtitle={dept ? `${data.members.length} team members` : 'Loading…'} icon={Building2}
-      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{dept && <Button variant="primary" icon={Settings2} onClick={() => onEdit(dept)}>Edit department</Button>}</>}
-    >
+    <Modal open onClose={onClose} size="lg" title={dept?.name || 'Department'} subtitle={dept ? `${data.members.length} team members` : 'Loading…'} icon={Building2}>
       {!data ? <LoadingBlock label="Loading team…" /> : (
         <div className="space-y-5">
           <p className="text-[13px] leading-relaxed text-slate-500">{dept.description || 'No description for this department yet.'}</p>

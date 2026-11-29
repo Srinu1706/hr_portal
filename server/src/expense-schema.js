@@ -159,5 +159,5 @@ export const DEFAULT_EXPENSE_SETTINGS = {
   reimbursement_reminder_days: '7',
   allow_draft_claims: '1',
   require_manager_approval: '1',
-  statement_footer: 'Aurora Labs · People, beautifully managed',
+  statement_footer: 'Kodewar Technologies | People, beautifully managed',
 };

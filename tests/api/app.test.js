@@ -606,6 +606,172 @@ describe('salary visibility across employee and payroll APIs', () => {
 });
 
 describe('critical module query and validation contracts', () => {
+  it('allows saving an editable expense claim as a draft without a receipt', async () => {
+    const token = await tokenFor('employee');
+    const defaultImplementation = poolQuery.getMockImplementation();
+    const claim = {
+      id: 42,
+      employee_id: 1005,
+      approval_status: 'clarification_required',
+      title: 'Client visit',
+      expense_date: '2026-11-29',
+      amount: 2000,
+      currency: 'INR',
+      purpose: 'For staying',
+      category_id: 3,
+      department_id: 1,
+    };
+
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.includes('FROM expense_claims x') && query.includes('WHERE x.id = ?')) return [[claim], []];
+      if (query.includes('FROM expense_categories WHERE id = ?')) {
+        return [[{ id: 3, is_active: 1, receipt_required: 1, max_claim_amount: null }], []];
+      }
+      if (query.includes('FROM expense_attachments WHERE expense_id = ?')) return [[], []];
+      if (query.includes('FROM expense_settings')) return [[], []];
+      return defaultImplementation(sql, params);
+    });
+
+    const response = await request(app)
+      .put('/api/expenses/42')
+      .set('Authorization', `Bearer ${token}`)
+      .field('title', 'Client visit')
+      .field('categoryId', '3')
+      .field('expenseDate', '2026-11-29')
+      .field('amount', '2000.00')
+      .field('currency', 'INR')
+      .field('purpose', 'For staying')
+      .field('asDraft', '1');
+
+    expect(response.status).toBe(200);
+  });
+
+  it('allows submitting an expense claim without a receipt', async () => {
+    const token = await tokenFor('employee');
+    const defaultImplementation = poolQuery.getMockImplementation();
+    const claim = {
+      id: 42,
+      employee_id: 1005,
+      approval_status: 'draft',
+      title: 'Client visit',
+      expense_date: '2026-11-29',
+      amount: 2000,
+      currency: 'INR',
+      purpose: 'For staying',
+      category_id: 3,
+      department_id: 1,
+      expense_code: 'EXP-202611-00042',
+    };
+
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.includes('FROM expense_claims x') && query.includes('WHERE x.id = ?')) return [[claim], []];
+      if (query.includes('FROM expense_categories WHERE id = ?')) {
+        return [[{ id: 3, is_active: 1, receipt_required: 1, max_claim_amount: null }], []];
+      }
+      return defaultImplementation(sql, params);
+    });
+
+    const response = await request(app)
+      .post('/api/expenses/42/submit')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Expense submitted for approval.');
+  });
+
+  it('creates a submitted expense claim when no receipt is attached', async () => {
+    const token = await tokenFor('employee');
+    const defaultImplementation = poolQuery.getMockImplementation();
+    const claim = {
+      id: 9001,
+      employee_id: 1005,
+      approval_status: 'submitted',
+      title: 'Client visit',
+      expense_date: '2025-01-15',
+      amount: 2000,
+      currency: 'INR',
+      purpose: 'For staying',
+      category_id: 3,
+      department_id: 1,
+      expense_code: 'EXP-202611-09001',
+      category_name: 'Travel',
+    };
+
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      const query = String(sql).replace(/\s+/g, ' ').trim();
+      if (query.includes('FROM hrm_employees WHERE id = ? LIMIT 1')) {
+        return [[{ id: 1005, department_id: 1 }], []];
+      }
+      if (query.includes('FROM expense_categories WHERE id = ?')) {
+        return [[{ id: 3, name: 'Travel', is_active: 1, receipt_required: 1, max_claim_amount: null }], []];
+      }
+      if (query.includes('FROM expense_claims x') && query.includes('WHERE x.id = ?')) return [[claim], []];
+      return defaultImplementation(sql, params);
+    });
+
+    const response = await request(app)
+      .post('/api/expenses')
+      .set('Authorization', `Bearer ${token}`)
+      .field('title', 'Client visit')
+      .field('categoryId', '3')
+      .field('expenseDate', '2025-01-15')
+      .field('amount', '2000.00')
+      .field('currency', 'INR')
+      .field('purpose', 'For staying');
+
+    expect(response.status).toBe(201);
+    expect(response.body.message).toBe('Expense submitted for approval.');
+  });
+
+  it('downloads a PDF expense statement for an employee', async () => {
+    const token = await tokenFor('employee');
+    const response = await request(app)
+      .get('/api/expenses/reports/statement?from=2026-01-01&to=2026-12-31')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('application/pdf');
+    expect(response.headers['content-disposition']).toContain('expense-statement-');
+    expect(response.body.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('includes cancelled leave requests in status filters and counts', async () => {
+    const adminToken = await tokenFor('super_admin');
+    poolQuery.mockClear();
+
+    const response = await request(app)
+      .get('/api/leaves?status=cancelled')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.stats.cancelled).toBe(0);
+    expect(poolQuery.mock.calls.some(([sql, params]) =>
+      String(sql).includes('l.status = ?') && params.includes('cancelled')
+    )).toBe(true);
+    expect(poolQuery.mock.calls.some(([sql]) =>
+      String(sql).includes("SUM(status = 'cancelled'), 0) AS cancelled")
+    )).toBe(true);
+  });
+
+  it('matches employee searches case-insensitively against last names', async () => {
+    const adminToken = await tokenFor('super_admin');
+
+    for (const search of ['tara', 'Kumari']) {
+      poolQuery.mockClear();
+      const response = await request(app)
+        .get(`/api/employees?search=${encodeURIComponent(search)}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(response.status).toBe(200);
+      expect(poolQuery.mock.calls.some(([sql, params]) =>
+        String(sql).includes('LOWER(e.last_name) LIKE LOWER(?)') &&
+        params.includes(`%${search}%`)
+      )).toBe(true);
+    }
+  });
+
   it('applies employee, payroll, expense, and performance query scopes', async () => {
     const adminToken = await tokenFor('super_admin');
     poolQuery.mockClear();

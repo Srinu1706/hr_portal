@@ -363,7 +363,7 @@ const MODAL_SIZES = {
   full: 'max-w-6xl',
 };
 
-export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', icon: Icon }) {
+export function Modal({ open, onClose, title, subtitle, children, footer, size = 'md', icon: Icon, containerClassName }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => e.key === 'Escape' && onClose?.();
@@ -379,7 +379,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-6">
+    <div className={clsx('fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-6', containerClassName)}>
       <div className="absolute inset-0 bg-ink-900/45 backdrop-blur-sm" onClick={onClose} />
       <div
         className={clsx(

@@ -72,14 +72,14 @@ export default function RecruitmentReports() {
   const maxDept = Math.max(...(data.departments || []).map((d) => Number(d.applications) || 0), 1);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 print-area">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-500">Recruitment</p>
           <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-ink-900">Recruitment reports</h1>
           <p className="mt-1 text-[13px] text-slate-500">Aggregate hiring performance · no candidate-confidential data.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="no-print flex gap-2">
           <Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print report</Button>
           <Button variant="primary" icon={Briefcase} onClick={() => navigate('/recruitment')}>Dashboard</Button>
         </div>

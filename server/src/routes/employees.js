@@ -37,7 +37,7 @@ router.get(
     const where = [];
     const params = [];
     if (search.trim()) {
-      where.push('(e.first_name LIKE ? OR e.last_name LIKE ? OR e.email LIKE ? OR e.employee_code LIKE ? OR e.designation LIKE ? OR CONCAT(e.first_name, " ", e.last_name) LIKE ?)');
+      where.push('(LOWER(e.first_name) LIKE LOWER(?) OR LOWER(e.last_name) LIKE LOWER(?) OR LOWER(e.email) LIKE LOWER(?) OR LOWER(e.employee_code) LIKE LOWER(?) OR LOWER(e.designation) LIKE LOWER(?) OR LOWER(CONCAT(e.first_name, " ", e.last_name)) LIKE LOWER(?))');
       const q = `%${search.trim()}%`;
       params.push(q, q, q, q, q, q);
     }

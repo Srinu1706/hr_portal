@@ -518,7 +518,7 @@ function downloadFile(goalId, attachment) {
   });
 }
 
-export function GoalDetailsModal({ open, onClose, goalId, canManage, canProgress, onEdit, onProgress, onChanged }) {
+export function GoalDetailsModal({ open, onClose, goalId, canManage, canProgress, employeeId, onEdit, onProgress, onChanged }) {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -597,7 +597,7 @@ export function GoalDetailsModal({ open, onClose, goalId, canManage, canProgress
               {canManage && goal.status !== 'cancelled' && (
                 <Button variant="secondary" size="sm" onClick={() => onEdit?.(goal)}>Edit goal</Button>
               )}
-              {canProgress && goal.status !== 'cancelled' && (
+              {(canManage || (canProgress && Number(goal.employee_id) === Number(employeeId))) && goal.status !== 'cancelled' && (
                 <Button variant="primary" size="sm" icon={TrendingUp} onClick={() => onProgress?.(goal)}>Update progress</Button>
               )}
             </>

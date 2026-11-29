@@ -217,7 +217,8 @@ export default function GoalProgress() {
         onClose={() => setDetailsId(null)}
         goalId={detailsId}
         canManage={canManage}
-        canProgress={canManage || can('performance.goals.self')}
+        canProgress={can('performance.goals.self')}
+        employeeId={user?.employeeId}
         onProgress={(goal) => { setDetailsId(null); setProgressGoal(goal); }}
         onChanged={() => load()}
       />

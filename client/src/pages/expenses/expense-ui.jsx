@@ -334,14 +334,8 @@ export function ExpenseForm({
     setForm((prev) => ({ ...prev, [key]: value }));
   };
   const selectedCategory = categories.find((c) => String(c.id) === String(form.categoryId));
-  const keptExisting = existing.filter((a) => !removedIds.includes(a.id));
-  const attachmentCount = keptExisting.length + files.length;
-  const threshold = Number(settings.receipt_threshold_amount || 0);
-  const receiptRequired =
-    Number(selectedCategory?.receipt_required) === 1 ||
-    (threshold > 0 && Number(form.amount || 0) >= threshold);
 
-  const validate = (asDraft) => {
+  const validate = () => {
     const next = {};
     if (!form.title.trim()) next.title = 'Expense title is required.';
     if (!form.categoryId) next.categoryId = 'Choose an expense category.';
@@ -352,14 +346,16 @@ export function ExpenseForm({
     if (selectedCategory?.max_claim_amount != null && amount > Number(selectedCategory.max_claim_amount))
       next.amount = `The maximum claim for ${selectedCategory.name} is ${expenseMoney(selectedCategory.max_claim_amount, form.currency)}.`;
     if (!form.purpose.trim()) next.purpose = 'Purpose / description is required.';
-    if (!asDraft && receiptRequired && attachmentCount < 1)
-      next.receipts = `A receipt is required for this claim.`;
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return next;
   };
 
   const save = async (asDraft = false) => {
-    if (!validate(asDraft)) return;
+    const validationErrors = validate();
+    if (Object.keys(validationErrors).length) {
+      toast.error(Object.values(validationErrors)[0]);
+      return;
+    }
     setSaving(true);
     try {
       const fd = new FormData();
@@ -472,7 +468,6 @@ export function ExpenseForm({
               maxMb={Number(settings.max_attachment_mb || 10)}
               maxFiles={Number(settings.max_attachments_per_expense || 5)}
             />
-            {errors.receipts && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.receipts}</p>}
           </div>
         </div>
       )}
