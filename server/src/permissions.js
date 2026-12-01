@@ -56,7 +56,7 @@ export const PERMISSIONS = [
 
   // People
   { key: 'employees.view', label: 'View employees', module: 'People', description: 'Browse the employee directory and profiles.' },
-  { key: 'employees.manage', label: 'Manage employees', module: 'People', description: 'Add, edit and remove employee records.' },
+  { key: 'employees.manage', label: 'Manage employees', module: 'People', description: 'Add, edit and deactivate employee records.' },
   { key: 'departments.view', label: 'View departments', module: 'People', description: 'View departments, heads and team members.' },
   { key: 'departments.manage', label: 'Manage departments', module: 'People', description: 'Create, edit and delete departments.' },
 

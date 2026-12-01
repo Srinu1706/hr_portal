@@ -4,13 +4,21 @@ import pool from '../db.js';
 import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
-import { isKnownRole, PERMISSION_KEYS, ROLES, ROLE_LABELS } from '../permissions.js';
+import { isKnownRole, PERMISSION_KEYS, ROLE_KEYS, ROLES, ROLE_LABELS } from '../permissions.js';
 
 const router = Router();
 router.use(authenticate);
 router.use(requirePermission('users.manage'));
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+const assertCanManageTarget = (req, target) => {
+  if (req.permissions.includes('roles.manage')) return;
+  const targetRoleIndex = ROLE_KEYS.indexOf(target.role);
+  const actorRoleIndex = ROLE_KEYS.indexOf(req.user.role);
+  if (targetRoleIndex === -1 || actorRoleIndex === -1 || targetRoleIndex <= actorRoleIndex)
+    throw new ApiError(403, 'You cannot manage an account with an equal or higher role.');
+};
 
 const SELECT = `
   SELECT u.id, u.name, u.email, u.role, u.employee_id, u.avatar_color, u.is_active,
@@ -48,8 +56,13 @@ router.post(
     const canManageRoles = req.permissions.includes('roles.manage');
     const assignedRole = canManageRoles ? role : 'employee';
 
-    const empId = employee_id ? Number(employee_id) : null;
-    if (empId) {
+    const empId = employee_id === null || employee_id === '' ? null : Number(employee_id);
+    if (employee_id !== null && employee_id !== '' &&
+        (!Number.isInteger(empId) || empId <= 0))
+      throw new ApiError(400, 'Please choose a valid employee.');
+    if (empId !== null) {
+      const [employees] = await pool.query('SELECT id FROM hrm_employees WHERE id = ? LIMIT 1', [empId]);
+      if (!employees.length) throw new ApiError(400, 'The selected employee does not exist.');
       const [taken] = await pool.query('SELECT id FROM hrm_users WHERE employee_id = ? LIMIT 1', [empId]);
       if (taken.length) throw new ApiError(409, 'That employee already has a login account.');
     }
@@ -86,12 +99,20 @@ router.patch(
 
     const body = req.body || {};
     if (body.role !== undefined && !isKnownRole(body.role)) throw new ApiError(400, 'Please choose a valid role.');
+    if (body.is_active !== undefined && typeof body.is_active !== 'boolean')
+      throw new ApiError(400, 'is_active must be a boolean.');
     if (body.email !== undefined && !EMAIL_RE.test(String(body.email)))
       throw new ApiError(400, 'Please enter a valid email address.');
     if (body.name !== undefined && !String(body.name).trim()) throw new ApiError(400, 'Name cannot be empty.');
 
+    if (id === req.user.id && body.role !== undefined && body.role !== target.role)
+      throw new ApiError(403, 'You cannot change your own role.');
+    if (body.role !== undefined && body.role !== target.role && !req.permissions.includes('roles.manage'))
+      throw new ApiError(403, 'You do not have permission to change user roles.');
+    assertCanManageTarget(req, target);
+
     const nextRole = body.role ?? target.role;
-    const nextActive = body.is_active === undefined ? Number(target.is_active) === 1 : Boolean(body.is_active);
+    const nextActive = body.is_active === undefined ? Number(target.is_active) === 1 : body.is_active;
 
     if (id === req.user.id && !nextActive) throw new ApiError(400, 'You cannot deactivate your own account.');
     if (target.role === 'super_admin' && (nextRole !== 'super_admin' || !nextActive)) {
@@ -102,10 +123,18 @@ router.patch(
         throw new ApiError(400, 'At least one active Super Admin must remain.');
     }
 
-    if (body.employee_id !== undefined && body.employee_id) {
+    const employeeId = body.employee_id === undefined || body.employee_id === null || body.employee_id === ''
+      ? null
+      : Number(body.employee_id);
+    if (body.employee_id !== undefined && body.employee_id !== null && body.employee_id !== '' &&
+        (!Number.isInteger(employeeId) || employeeId <= 0))
+      throw new ApiError(400, 'Please choose a valid employee.');
+    if (employeeId !== null) {
+      const [employees] = await pool.query('SELECT id FROM hrm_employees WHERE id = ? LIMIT 1', [employeeId]);
+      if (!employees.length) throw new ApiError(400, 'The selected employee does not exist.');
       const [taken] = await pool.query(
         'SELECT id FROM hrm_users WHERE employee_id = ? AND id <> ? LIMIT 1',
-        [Number(body.employee_id), id]
+        [employeeId, id]
       );
       if (taken.length) throw new ApiError(409, 'That employee already has a login account.');
     }
@@ -116,7 +145,7 @@ router.patch(
       name: body.name !== undefined ? String(body.name).trim() : undefined,
       email: body.email !== undefined ? String(body.email).trim().toLowerCase() : undefined,
       role: body.role !== undefined ? body.role : undefined,
-      employee_id: body.employee_id !== undefined ? (body.employee_id ? Number(body.employee_id) : null) : undefined,
+      employee_id: body.employee_id !== undefined ? employeeId : undefined,
       avatar_color: body.avatar_color !== undefined ? body.avatar_color : undefined,
       is_active: body.is_active !== undefined ? (body.is_active ? 1 : 0) : undefined,
     };
@@ -161,8 +190,9 @@ router.post(
     const { newPassword } = req.body || {};
     if (!newPassword || String(newPassword).length < 8)
       throw new ApiError(400, 'Password must be at least 8 characters.');
-    const [rows] = await pool.query('SELECT id, name FROM hrm_users WHERE id = ?', [id]);
+    const [rows] = await pool.query('SELECT id, name, role FROM hrm_users WHERE id = ?', [id]);
     if (!rows[0]) throw new ApiError(404, 'User not found.');
+    assertCanManageTarget(req, rows[0]);
     const hash = await bcrypt.hash(String(newPassword), 10);
     await pool.query('UPDATE hrm_users SET password_hash = ? WHERE id = ?', [hash, id]);
     await audit(req, { action: 'user.password_reset', entity: 'user', entityId: id, details: { name: rows[0].name } });
@@ -178,6 +208,7 @@ router.delete(
     const [rows] = await pool.query('SELECT id, name, role FROM hrm_users WHERE id = ?', [id]);
     const target = rows[0];
     if (!target) throw new ApiError(404, 'User not found.');
+    assertCanManageTarget(req, target);
     if (target.role === 'super_admin') {
       const [[countRow]] = await pool.query(
         "SELECT COUNT(*) AS count FROM hrm_users WHERE role = 'super_admin' AND is_active = 1"

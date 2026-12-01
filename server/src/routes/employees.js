@@ -4,8 +4,14 @@ import pool from '../db.js';
 import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
-import { EMPLOYEE_FIELDS as FIELDS, EMPLOYEE_SELECT as SELECT, insertEmployee } from '../services/employees.js';
+import {
+  EMPLOYEE_FIELDS as FIELDS,
+  EMPLOYEE_SELECT as SELECT,
+  employeeDuplicateError,
+  insertEmployee,
+} from '../services/employees.js';
 import { isKnownRole } from '../permissions.js';
+import { validateEmployeeInput } from '../validators/employee.js';
 
 const router = Router();
 router.use(authenticate);
@@ -147,15 +153,15 @@ router.post(
   requirePermission('employees.manage'),
   asyncHandler(async (req, res) => {
     const body = req.body || {};
+    if (body.create_login && body.password && String(body.password).length < 8) {
+      throw new ApiError(400, 'Login password must be at least 8 characters.');
+    }
     const created = await insertEmployee(pool, body);
     const [rows] = await pool.query(`${SELECT} WHERE e.id = ?`, [created.id]);
 
     // If initial login credentials were provided by HR/Admin during creation
     if (body.create_login && body.password) {
       const loginPassword = String(body.password);
-      if (loginPassword.length < 8) {
-        throw new ApiError(400, 'Login password must be at least 8 characters.');
-      }
       // HR provisioning strictly creates 'employee' accounts to prevent privilege escalation
       const loginRole = 'employee';
       const fullName = `${body.first_name} ${body.last_name}`.trim();
@@ -191,15 +197,20 @@ router.put(
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const body = req.body || {};
+    const { values: employee, errors } = validateEmployeeInput(body, { partial: true });
+    if (Object.keys(errors).length) {
+      throw new ApiError(400, 'Please correct the highlighted fields.', errors);
+    }
+
     const sets = [];
     const params = [];
     for (const f of FIELDS) {
-      if (body[f] === undefined) continue;
+      if (employee[f] === undefined) continue;
       sets.push(`${f} = ?`);
-      let v = body[f];
+      let v = employee[f];
       if (v === '') v = null;
-      if (f === 'salary') v = Number(v) || 0;
-      if (f === 'department_id') v = Number(v) || null;
+      if (f === 'salary') v = v == null ? null : Number(v);
+      if (f === 'department_id') v = v == null ? null : Number(v) || null;
       params.push(v);
     }
     if (!sets.length) throw new ApiError(400, 'Nothing to update.');
@@ -211,7 +222,8 @@ router.put(
       );
       if (!result.affectedRows) throw new ApiError(404, 'Employee not found.');
     } catch (err) {
-      if (err.code === 'ER_DUP_ENTRY') throw new ApiError(409, 'That email is already in use.');
+      const conflict = employeeDuplicateError(err);
+      if (conflict) throw conflict;
       throw err;
     }
     const [rows] = await pool.query(`${SELECT} WHERE e.id = ?`, [id]);
@@ -230,32 +242,53 @@ router.delete(
   requirePermission('employees.manage'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
-    if (req.user.employeeId === id) throw new ApiError(400, 'You cannot delete your own employee record.');
-    const [users] = await pool.query('SELECT id FROM hrm_users WHERE employee_id = ?', [id]);
-    if (users.length)
-      throw new ApiError(400, 'This employee has a login account. Deactivate them instead of deleting.');
-    // Preserve the central document history: deletion would orphan private files.
-    const [[docCount]] = await pool.query(
-      `SELECT
-         (SELECT COUNT(*) FROM employee_documents WHERE employee_id = ?) +
-         (SELECT COUNT(*) FROM onboarding_documents od
-            JOIN onboarding_records r ON r.id = od.onboarding_id
-            WHERE r.employee_id = ?) AS count`,
-      [id, id]
-    );
-    if (Number(docCount?.count)) {
-      throw new ApiError(400, 'This employee has document records. Deactivate them instead of deleting so the document history is preserved.');
+    if (req.user.employeeId === id) throw new ApiError(400, 'You cannot deactivate your own employee record.');
+
+    const conn = await pool.getConnection();
+    let inTransaction = false;
+    let existing;
+    try {
+      await conn.beginTransaction();
+      inTransaction = true;
+      const [[employee]] = await conn.query(
+        'SELECT first_name, last_name FROM hrm_employees WHERE id = ? FOR UPDATE',
+        [id]
+      );
+      if (!employee) throw new ApiError(404, 'Employee not found.');
+
+      const [[linkedAdmins]] = await conn.query(
+        `SELECT COUNT(*) AS count FROM hrm_users
+         WHERE employee_id = ? AND role = 'super_admin' AND is_active = 1`,
+        [id]
+      );
+      if (Number(linkedAdmins.count)) {
+        const [[activeAdmins]] = await conn.query(
+          "SELECT COUNT(*) AS count FROM hrm_users WHERE role = 'super_admin' AND is_active = 1"
+        );
+        if (Number(activeAdmins.count) <= Number(linkedAdmins.count)) {
+          throw new ApiError(400, 'You cannot deactivate the last active Super Admin account.');
+        }
+      }
+
+      existing = employee;
+      await conn.query("UPDATE hrm_employees SET status = 'inactive' WHERE id = ?", [id]);
+      await conn.query('UPDATE hrm_users SET is_active = 0 WHERE employee_id = ?', [id]);
+      await conn.commit();
+      inTransaction = false;
+    } catch (err) {
+      if (inTransaction) await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
     }
-    const [[existing]] = await pool.query('SELECT first_name, last_name FROM hrm_employees WHERE id = ?', [id]);
-    const [result] = await pool.query('DELETE FROM hrm_employees WHERE id = ?', [id]);
-    if (!result.affectedRows) throw new ApiError(404, 'Employee not found.');
+
     await audit(req, {
-      action: 'employee.delete',
+      action: 'employee.deactivate',
       entity: 'employee',
       entityId: id,
       details: existing ? { name: `${existing.first_name} ${existing.last_name}` } : null,
     });
-    res.json({ message: 'Employee removed.' });
+    res.json({ message: 'Employee deactivated.' });
   })
 );
 

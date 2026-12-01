@@ -138,7 +138,7 @@ export function Badge({ children, status, tone, dot = true, className }) {
 /* ------------------------------------------------------------------ */
 /*  Form                                                               */
 /* ------------------------------------------------------------------ */
-export function Field({ label, hint, error, required, children, className, htmlFor }) {
+export function Field({ label, hint, error, errorId, required, children, className, htmlFor }) {
   return (
     <div className={className}>
       {label && (
@@ -147,7 +147,8 @@ export function Field({ label, hint, error, required, children, className, htmlF
         </label>
       )}
       {children}
-      {error ? <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p> : hint ? <p className="mt-1.5 text-xs text-slate-400">{hint}</p> : null}
+      {error && <p id={errorId} role="alert" className="mt-1.5 text-xs font-medium text-rose-600">{error}</p>}
+      {hint && <p className="mt-1.5 text-xs text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -155,11 +156,18 @@ export function Field({ label, hint, error, required, children, className, htmlF
 export function Input({ label, icon: Icon, error, hint, required, className, wrapperClass, ...props }) {
   const generatedId = useId();
   const id = props.id || generatedId;
+  const errorId = `${id}-error`;
   return (
-    <Field label={label} error={error} hint={hint} required={required} className={wrapperClass} htmlFor={id}>
+    <Field label={label} error={error} errorId={errorId} hint={hint} required={required} className={wrapperClass} htmlFor={id}>
       <div className="relative">
         {Icon && <Icon size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />}
-        <input id={id} className={clsx('input', Icon && 'pl-10', error && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10', className)} {...props} />
+        <input
+          {...props}
+          id={id}
+          aria-invalid={error ? 'true' : props['aria-invalid']}
+          aria-describedby={error ? errorId : props['aria-describedby']}
+          className={clsx('input', Icon && 'pl-10', error && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10', className)}
+        />
       </div>
     </Field>
   );

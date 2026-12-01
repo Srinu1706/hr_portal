@@ -310,10 +310,10 @@ router.post(
       const nameParts = String(body.full_name || application.full_name || '').trim().split(/\s+/);
       const firstName = cleanText(body.first_name, 60) || nameParts[0] || 'New';
       const lastName = cleanText(body.last_name, 60) || nameParts.slice(1).join(' ') || 'Employee';
-      const monthlySalary =
+      const annualSalary =
         body.salary !== undefined && body.salary !== ''
-          ? Number(body.salary)
-          : Math.round((Number(offer.annual_salary) / 12) * 100) / 100;
+          ? body.salary
+          : offer.annual_salary;
 
       const created = await insertEmployee(conn, {
         first_name: firstName,
@@ -330,7 +330,7 @@ router.post(
         employment_type: body.employment_type || offer.employment_type || application.job_employment_type || 'full-time',
         status: body.status || (Number(offer.probation_months) > 0 ? 'probation' : 'active'),
         join_date: body.join_date || offer.joining_date || today(),
-        salary: Number.isFinite(monthlySalary) ? monthlySalary : 0,
+        salary: annualSalary,
         avatar_color: body.avatar_color || 'indigo',
         bio: body.bio || `Hired through recruitment for ${offer.job_title}.`,
       });

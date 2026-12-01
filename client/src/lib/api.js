@@ -30,6 +30,7 @@ async function request(path, { method = 'GET', body } = {}) {
     }
     const err = new Error(data?.message || 'Something went wrong. Please try again.');
     err.status = res.status;
+    err.errors = data?.errors;
     throw err;
   }
   return data;

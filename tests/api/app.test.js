@@ -118,51 +118,79 @@ describe('Account profile details', () => {
       .patch('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`)
       .send({
+        name: 'Updated Employee Name',
+        avatarColor: 'sky',
         fatherName: 'Updated Father',
         motherName: 'Updated Mother',
         emergencyNumber: '555-0199',
-        role: 'HR Associate',
-        joiningDate: '2024-03-15',
-        stipend: 1800,
       });
 
     expect(response.status).toBe(200);
     expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes(
-      'UPDATE hrm_employees SET father_name = ?, mother_name = ?, emergency_contact_number = ?, designation = ?, join_date = ?, salary = ?'
+      'UPDATE hrm_employees SET first_name = ?, last_name = ?, father_name = ?, mother_name = ?, emergency_contact_number = ?'
     ))).toBe(true);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE hrm_users SET name = ?'))).toBe(true);
   });
 
-  it('creates and links an employee profile when an account has none', async () => {
+  it('rejects employee compensation changes from self-service without changing salary', async () => {
+    const token = await tokenFor('employee');
+    const before = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    poolQuery.mockClear();
+
+    const response = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ stipend: 99999999 });
+
+    const after = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(403);
+    expect(before.body.employee.stipend).toBe(1500);
+    expect(after.body.employee.stipend).toBe(1500);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE hrm_employees SET'))).toBe(false);
+  });
+
+  it('rejects profile updates when no employee profile is linked', async () => {
     const token = await tokenFor('hr');
     const response = await request(app)
       .patch('/api/auth/profile')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        name: 'HR Test',
-        avatarColor: 'sky',
-        role: 'HR Associate',
-        joiningDate: '2024-03-15',
-        stipend: 1800,
-        fatherName: 'Parent One',
-        motherName: 'Parent Two',
-        emergencyNumber: '555-0199',
-        employeeCode: '',
-        department: 'Test department',
+        name: 'Updated HR Name',
+        fatherName: 'Updated Parent',
       });
 
-    expect(response.status).toBe(200);
-    expect(response.body.employee).toMatchObject({
-      code: 'EMP-1001',
-      role: 'HR Associate',
-      department: 'Test department',
-      stipend: 1800,
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('No employee profile is linked to this account.');
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO hrm_employees'))).toBe(false);
+  });
+
+  it.each([
+    ['hrm_employees.employee_code', 'That Employee ID is already in use.'],
+    ['hrm_employees.email', 'A record with these details already exists.'],
+  ])('returns the correct conflict message for duplicate key %s', async (key, message) => {
+    const token = await tokenFor('employee');
+    const fallback = poolQuery.getMockImplementation();
+    poolQuery.mockImplementation(async (sql, params = []) => {
+      if (String(sql).includes('UPDATE hrm_employees SET')) {
+        const error = new Error(`Duplicate entry 'duplicate' for key '${key}'`);
+        error.code = 'ER_DUP_ENTRY';
+        error.sqlMessage = error.message;
+        throw error;
+      }
+      return fallback(sql, params);
     });
-    expect(response.body.user.employeeId).toBe(9001);
-    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO hrm_employees'))).toBe(true);
-    expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('UPDATE hrm_users SET employee_id = ?'))).toBe(true);
+
+    const response = await request(app)
+      .patch('/api/auth/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ fatherName: 'Updated Parent' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe(message);
   });
 
   it('rejects invalid joining dates and negative stipends in profile updates', async () => {
+    permissionOverrides.set('employee', [...DEFAULT_ROLE_PERMISSIONS.employee, 'employees.manage']);
     const token = await tokenFor('employee');
     const invalidDate = await request(app)
       .patch('/api/auth/profile')

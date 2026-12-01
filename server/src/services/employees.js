@@ -1,5 +1,6 @@
 import pool from '../db.js';
 import { ApiError } from '../utils.js';
+import { validateEmployeeInput } from '../validators/employee.js';
 
 /**
  * Shared employee creation helpers.
@@ -27,24 +28,35 @@ export async function nextEmployeeCode(db = pool) {
   return `EMP-${Number(row.maxCode) + 1}`;
 }
 
+export function employeeDuplicateError(err) {
+  if (err.code !== 'ER_DUP_ENTRY') return null;
+  const details = `${err.sqlMessage || ''} ${err.message || ''}`;
+  const key = details.match(/for key\s+['"`]?([^'"`\s]+)['"`]?/i)?.[1]?.split('.').pop();
+  return new ApiError(
+    409,
+    key === 'email'
+      ? 'An employee with that email already exists.'
+      : 'An employee with these details already exists.'
+  );
+}
+
 /**
  * Insert an employee. `db` may be the pool or an open transaction connection.
  * Returns { id, employeeCode }.
  */
 export async function insertEmployee(db, body = {}) {
-  for (const key of ['first_name', 'last_name', 'email', 'designation', 'join_date']) {
-    if (!body[key]) throw new ApiError(400, `${key.replace('_', ' ')} is required.`);
+  const { values: employee, errors } = validateEmployeeInput(body);
+  if (Object.keys(errors).length) {
+    throw new ApiError(400, 'Please correct the highlighted fields.', errors);
   }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email))
-    throw new ApiError(400, 'Please enter a valid email address.');
 
-  const code = body.employee_code || (await nextEmployeeCode(db));
+  const code = employee.employee_code || (await nextEmployeeCode(db));
 
   const values = EMPLOYEE_FIELDS.map((f) => {
-    if (body[f] === undefined || body[f] === '') return null;
-    if (f === 'salary') return Number(body[f]) || 0;
-    if (f === 'department_id') return Number(body[f]) || null;
-    return body[f];
+    if (employee[f] === undefined || employee[f] === '') return null;
+    if (f === 'salary') return Number(employee[f]);
+    if (f === 'department_id') return Number(employee[f]) || null;
+    return employee[f];
   });
 
   try {
@@ -55,8 +67,8 @@ export async function insertEmployee(db, body = {}) {
     );
     return { id: result.insertId, employeeCode: code };
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY')
-      throw new ApiError(409, 'An employee with that email or code already exists.');
+    const conflict = employeeDuplicateError(err);
+    if (conflict) throw conflict;
     throw err;
   }
 }

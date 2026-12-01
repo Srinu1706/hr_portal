@@ -78,12 +78,12 @@ export async function ensureEmployeeForCandidate({
     const firstName = details.first_name || nameParts[0] || 'New';
     const lastName = details.last_name || nameParts.slice(1).join(' ') || 'Employee';
 
-    const monthlySalary =
+    const annualSalary =
       details.salary !== undefined && details.salary !== ''
-        ? Number(details.salary)
+        ? details.salary
         : offer
-        ? Math.round((Number(offer.annual_salary) / 12) * 100) / 100
-        : 0;
+        ? offer.annual_salary
+        : null;
 
     const created = await insertEmployee(conn, {
       first_name: firstName,
@@ -100,7 +100,7 @@ export async function ensureEmployeeForCandidate({
       employment_type: details.employment_type || (offer ? offer.employment_type : 'full-time'),
       status: details.status || (offer && Number(offer.probation_months) > 0 ? 'probation' : 'active'),
       join_date: details.join_date || (offer ? offer.joining_date : new Date().toISOString().slice(0, 10)),
-      salary: Number.isFinite(monthlySalary) ? monthlySalary : 0,
+      salary: annualSalary,
       avatar_color: details.avatar_color || 'indigo',
       bio: details.bio || `Onboarded through Aurora HR Portal.`,
     });

@@ -50,6 +50,9 @@ function ManagerPayroll() {
   const [paying, setPaying] = useState(null);
   const [slipId, setSlipId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
+  const [eligible, setEligible] = useState([]);
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([]);
+  const [draftEdit, setDraftEdit] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +69,12 @@ function ManagerPayroll() {
   }, [month, statusFilter, toast]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!canManage) return;
+    api.get(`/payroll/eligible?month=${month}`)
+      .then((res) => setEligible(res.employees || []))
+      .catch(() => setEligible([]));
+  }, [month, canManage]);
 
   const totals = data.totals || {};
   const rows = data.data || [];
@@ -73,7 +82,10 @@ function ManagerPayroll() {
   const generate = async () => {
     setGenerating(true);
     try {
-      const res = await api.post('/payroll/generate', { month });
+      const res = await api.post('/payroll/generate', {
+        month,
+        employeeIds: selectedEmployeeIds,
+      });
       toast.success(res.message);
       setGenerateOpen(false);
       load();
@@ -84,11 +96,37 @@ function ManagerPayroll() {
     }
   };
 
+  const saveDraft = async (event) => {
+    event?.preventDefault();
+    try {
+      await api.patch(`/payroll/${draftEdit.id}/draft`, draftEdit);
+      toast.success('Draft payroll recalculated.');
+      setDraftEdit(null);
+      load();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
   const pay = async (row) => {
+    const paymentReference = window.prompt('Enter payment reference', '');
+    if (!paymentReference?.trim()) return;
     setPaying(row.id);
     try {
-      await api.patch(`/payroll/${row.id}/pay`);
+      await api.patch(`/payroll/${row.id}/pay`, { paymentReference: paymentReference.trim() });
       toast.success(`Payslip for ${row.first_name} marked as paid.`);
+      load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPaying(null);
+    }
+  };
+  const approve = async (row) => {
+    setPaying(row.id);
+    try {
+      await api.patch(`/payroll/${row.id}/approve`);
+      toast.success(`Payslip for ${row.first_name} approved.`);
       load();
     } catch (err) {
       toast.error(err.message);
@@ -124,7 +162,8 @@ function ManagerPayroll() {
             {[
               { key: '', label: 'All payslips' },
               { key: 'paid', label: 'Paid' },
-              { key: 'pending', label: 'Pending' },
+              { key: 'approved', label: 'Approved' },
+              { key: 'draft', label: 'Draft' },
             ].map((f) => (
               <button
                 key={f.key}
@@ -159,7 +198,7 @@ function ManagerPayroll() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1030px]">
+            <table className="w-full min-w-[1180px]">
               <thead className="border-y border-slate-100 bg-slate-50/60">
                 <tr>
                   <th className="table-head">Employee</th>
@@ -167,6 +206,8 @@ function ManagerPayroll() {
                   <th className="table-head">Basic</th>
                   <th className="table-head">Allowances</th>
                   <th className="table-head">Bonus</th>
+                  <th className="table-head">LOP days</th>
+                  <th className="table-head">LOP deduction</th>
                   <th className="table-head">Deductions</th>
                   <th className="table-head">Net pay</th>
                   <th className="table-head">Status</th>
@@ -189,13 +230,34 @@ function ManagerPayroll() {
                     <td className="table-cell">{fmtMoney(p.basic)}</td>
                     <td className="table-cell text-emerald-600">+{fmtMoney(p.allowances)}</td>
                     <td className="table-cell text-emerald-600">{Number(p.bonus) ? `+${fmtMoney(p.bonus)}` : '—'}</td>
+                    <td className="table-cell">{Number(p.lop_days || 0)}</td>
+                    <td className="table-cell text-rose-500">{fmtMoney(p.lop_deduction || 0)}</td>
                     <td className="table-cell text-rose-500">−{fmtMoney(p.deductions)}</td>
                     <td className="table-cell"><span className="font-display text-[14px] font-bold text-ink-900">{fmtMoney(p.net_pay)}</span></td>
                     <td className="table-cell"><Badge status={p.status}>{capitalize(p.status)}</Badge></td>
                     <td className="table-cell">
                       <div className="flex items-center justify-end gap-1.5">
                         <button onClick={() => setSlipId(p.id)} className="icon-btn h-8 w-8" title="View payslip"><FileText size={14} /></button>
-                        {p.status === 'pending' && canManage && (
+                        {p.status === 'draft' && canManage && (
+                          <>
+                          <button
+                            onClick={() => setDraftEdit({ ...p })}
+                            className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-ink-700 transition hover:bg-slate-200"
+                            title="Edit draft"
+                          >
+                            <TrendingUp size={14} />
+                          </button>
+                          <button
+                            onClick={() => approve(p)}
+                            disabled={paying === p.id}
+                            className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700 transition hover:bg-brand-100 disabled:opacity-50"
+                            title="Approve payroll"
+                          >
+                            <BadgeCheck size={14} />
+                          </button>
+                          </>
+                        )}
+                        {p.status === 'approved' && canManage && (
                           <button
                             onClick={() => pay(p)}
                             disabled={paying === p.id}
@@ -216,6 +278,53 @@ function ManagerPayroll() {
       </Card>
 
       <Modal
+        open={Boolean(draftEdit)}
+        onClose={() => setDraftEdit(null)}
+        title="Edit draft payroll"
+        subtitle="Correct authorized earnings and deductions, then recalculate."
+        icon={Wallet}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDraftEdit(null)}>Cancel</Button>
+            <Button variant="primary" onClick={saveDraft}>Save & recalculate</Button>
+          </>
+        }
+      >
+        {draftEdit && (
+          <form onSubmit={saveDraft} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {[
+              ['hra', 'HRA'],
+              ['special_allowance', 'Special allowance'],
+              ['other_allowance', 'Other allowance'],
+              ['bonus', 'Bonus'],
+              ['incentives', 'Incentives'],
+              ['overtime', 'Overtime pay'],
+              ['pf', 'Provident Fund'],
+              ['esi', 'ESI'],
+              ['professional_tax', 'Professional Tax'],
+              ['tds', 'TDS'],
+              ['lop_percent', 'LOP percentage'],
+              ['loan_deduction', 'Loan / Advance'],
+              ['other_deduction', 'Other deduction'],
+            ].map(([field, label]) => (
+              <label key={field} className="text-[11.5px] font-semibold text-slate-600">
+                {label}
+                <input
+                  type="number"
+                  min="0"
+                  step={field === 'lop_percent' ? '0.01' : '1'}
+                  value={draftEdit[field] ?? 0}
+                  onChange={(e) => setDraftEdit((current) => ({ ...current, [field]: e.target.value }))}
+                  className="input mt-1"
+                />
+              </label>
+            ))}
+          </form>
+        )}
+      </Modal>
+
+      <Modal
         open={generateOpen}
         onClose={() => setGenerateOpen(false)}
         title="Generate payroll"
@@ -229,7 +338,31 @@ function ManagerPayroll() {
         </p>
         <div className="mt-4 rounded-xl bg-brand-50 p-4">
           <div className="flex items-center justify-between text-[12px]"><span className="text-brand-700">Payroll month</span><span className="font-bold text-brand-800">{monthLabel(month)}</span></div>
-          <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Eligible employees</span><span className="font-bold text-brand-800">{totals.count ?? '—'}</span></div>
+          <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Eligible employees</span><span className="font-bold text-brand-800">{eligible.length}</span></div>
+        </div>
+        <div className="mt-4 max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
+          <label className="flex items-center gap-2 text-[12px] font-semibold text-ink-700">
+            <input
+              type="checkbox"
+              checked={eligible.length > 0 && selectedEmployeeIds.length === eligible.length}
+              onChange={(e) => setSelectedEmployeeIds(e.target.checked ? eligible.map((employee) => employee.id) : [])}
+              className="h-4 w-4 rounded"
+            />
+            Select all eligible employees
+          </label>
+          {eligible.map((employee) => (
+            <label key={employee.id} className="flex items-center gap-2 text-[12px] text-slate-600">
+              <input
+                type="checkbox"
+                checked={selectedEmployeeIds.includes(employee.id)}
+                onChange={(e) => setSelectedEmployeeIds((current) =>
+                  e.target.checked ? [...current, employee.id] : current.filter((id) => id !== employee.id)
+                )}
+                className="h-4 w-4 rounded"
+              />
+              {employee.first_name} {employee.last_name} · {employee.employee_code}
+            </label>
+          ))}
         </div>
       </Modal>
 
@@ -253,7 +386,7 @@ function EmployeePayroll() {
   }, [month]);
 
   const slip = data.data?.[0];
-  const gross = slip ? Number(slip.basic) + Number(slip.allowances) + Number(slip.bonus) : 0;
+  const gross = slip ? Number(slip.gross_salary ?? (Number(slip.basic) + Number(slip.allowances) + Number(slip.bonus))) : 0;
 
   return (
     <div className="space-y-5">
@@ -356,7 +489,7 @@ function PayslipModal({ id, onClose }) {
 
   const slip = data?.payslip;
   const emp = data?.employee;
-  const gross = slip ? Number(slip.basic) + Number(slip.allowances) + Number(slip.bonus) : 0;
+  const gross = slip ? Number(slip.gross_salary ?? (Number(slip.basic) + Number(slip.allowances) + Number(slip.bonus))) : 0;
   const printPayslip = () => {
     const previousTitle = document.title;
     const employeeName = `${emp?.first_name || ''} ${emp?.last_name || ''}`.trim();
@@ -379,7 +512,7 @@ function PayslipModal({ id, onClose }) {
 
   return (
     <Modal open onClose={onClose} size="md" title="Payslip" subtitle={slip ? `${monthLabel(slip.month)} · ${emp?.first_name} ${emp?.last_name}` : 'Loading…'} icon={Receipt} containerClassName="payslip-print-container"
-      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{slip && <Button variant="primary" icon={FileText} onClick={printPayslip}>Print payslip</Button>}</>}
+      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{slip && <Button variant="primary" icon={FileText} onClick={printPayslip}>Print / Save PDF</Button>}</>}
     >
       {!data ? (
         <LoadingBlock label="Preparing payslip…" />
@@ -411,12 +544,36 @@ function PayslipModal({ id, onClose }) {
             </div>
           </div>
           <div className="px-6 py-4">
+            <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Attendance & leave</p>
+            <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-3 text-[11px]">
+              {[
+                ['Department', slip.department_name || 'Unassigned'],
+                ['Joining date', slip.join_date ? fmtDate(slip.join_date) : '—'],
+                ['Working days', slip.total_working_days ?? '—'],
+                ['Present days', slip.present_days ?? '—'],
+                ['Absent days', slip.absent_days ?? '—'],
+                ['Weekly offs', slip.weekly_offs ?? '—'],
+                ['Public holidays', slip.public_holidays ?? '—'],
+                ['Paid leave', slip.paid_leave_days ?? '—'],
+                ['Unpaid leave / LOP', slip.lop_leave_days ?? '—'],
+                ['Payable days', slip.total_payable_days ?? '—'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-2">
+                  <span className="text-slate-400">{label}</span>
+                  <span className="font-semibold text-ink-700">{value}</span>
+                </div>
+              ))}
+            </div>
             <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Earnings</p>
             <div className="space-y-2.5">
               {[
                 ['Basic salary', slip.basic],
-                ['Allowances', slip.allowances],
+                ['HRA', slip.hra],
+                ['Special allowance', slip.special_allowance],
+                ['Other allowance', slip.other_allowance],
                 ['Bonus', slip.bonus],
+                ['Incentives', slip.incentives],
+                ['Overtime pay', slip.overtime],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between text-[12.5px]">
                   <span className="text-slate-500">{label}</span>
@@ -429,13 +586,33 @@ function PayslipModal({ id, onClose }) {
               </div>
             </div>
             <p className="mb-3 mt-5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Deductions</p>
-            <div className="flex items-center justify-between text-[12.5px]">
-              <span className="text-slate-500">Tax & benefits</span>
-              <span className="font-semibold text-rose-500">−{fmtMoney(slip.deductions)}</span>
+            <div className="space-y-2.5">
+              {[
+                ['Provident Fund', slip.pf],
+                ['ESI', slip.esi],
+                ['Professional Tax', slip.professional_tax],
+                ['TDS', slip.tds],
+                [`LOP (${slip.lop_percent ?? 3}% × ${slip.lop_days ?? 0} days)`, slip.lop_deduction],
+                ['Loan / Advance', slip.loan_deduction],
+                ['Other deductions', slip.other_deduction],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-slate-500">{label}</span>
+                  <span className="font-semibold text-rose-500">{Number(value) ? `−${fmtMoney(value)}` : '₹0 / N/A'}</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between border-t border-dashed border-slate-200 pt-2.5 text-[12.5px]">
+                <span className="font-semibold text-ink-700">Total deductions</span>
+                <span className="font-bold text-rose-500">−{fmtMoney(slip.deductions)}</span>
+              </div>
             </div>
             <div className="mt-5 flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3">
               <span className="text-[12.5px] font-semibold text-brand-800">Net pay</span>
               <span className="font-display text-[19px] font-extrabold text-brand-900">{fmtMoney(slip.net_pay)}</span>
+            </div>
+            <div className="mt-3 flex items-center justify-between text-[10.5px] text-slate-400">
+              <span>Payment: <strong className="capitalize text-slate-600">{slip.status}</strong></span>
+              <span>Reference: <strong className="text-slate-600">{slip.payment_reference || '—'}</strong></span>
             </div>
             <p className="mt-4 text-center text-[9.5px] text-slate-400">This is a system-generated payslip from Kodewar Technologies HR. No signature required.</p>
           </div>

@@ -4,7 +4,6 @@ import pool from '../db.js';
 import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, signToken } from '../middleware/auth.js';
 import { PERMISSION_KEYS, ROLE_LABELS } from '../permissions.js';
-import { nextEmployeeCode } from '../services/employees.js';
 
 const router = Router();
 
@@ -115,6 +114,15 @@ router.patch(
     } = body;
     if (Object.prototype.hasOwnProperty.call(body, 'email'))
       throw new ApiError(400, 'Email addresses cannot be changed after account creation.');
+    const employeeManagementFields = ['stipend', 'role', 'employeeCode', 'joiningDate', 'department'];
+    if (
+      employeeManagementFields.some((field) => Object.hasOwn(body, field)) &&
+      !req.permissions.includes('employees.manage')
+    )
+      throw new ApiError(403, 'You do not have permission to change employee details.');
+    if (!req.user.employeeId)
+      throw new ApiError(400, 'No employee profile is linked to this account.');
+
     if (name !== undefined && !String(name).trim()) throw new ApiError(400, 'Name cannot be empty.');
     if (name !== undefined && String(name).trim().length > 100)
       throw new ApiError(400, 'Name cannot exceed 100 characters.');
@@ -175,50 +183,24 @@ router.patch(
         departmentId = row.id;
       }
 
-      let employeeId = req.user.employeeId;
-      if (employeeId) {
-        const updates = employeeValues.filter(([field]) => body[field] !== undefined);
-        const assignments = [];
-        const values = [];
-        if (name !== undefined) {
-          assignments.push('first_name = ?', 'last_name = ?');
-          values.push(firstName, lastName);
-        }
-        for (const [field, column] of updates) {
-          assignments.push(`${column} = ?`);
-          values.push(field === 'stipend' && body[field] !== '' ? Number(body[field]) : nullableValue(body[field]));
-        }
-        if (department !== undefined) {
-          assignments.push('department_id = ?');
-          values.push(departmentId);
-        }
-        if (assignments.length) {
-          await conn.query(`UPDATE hrm_employees SET ${assignments.join(', ')} WHERE id = ?`, [...values, employeeId]);
-        }
-      } else {
-        const employeeCodeValue = nullableValue(employeeCode) || await nextEmployeeCode(conn);
-        const [result] = await conn.query(
-          `INSERT INTO hrm_employees
-             (employee_code, first_name, last_name, email, department_id, designation, join_date, salary,
-              father_name, mother_name, emergency_contact_number, avatar_color)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            employeeCodeValue,
-            firstName,
-            lastName,
-            req.user.email,
-            departmentId,
-            nullableValue(role),
-            nullableValue(joiningDate),
-            stipend === '' || stipend == null ? null : Number(stipend),
-            nullableValue(fatherName),
-            nullableValue(motherName),
-            nullableValue(emergencyNumber),
-            avatarColor || 'indigo',
-          ]
-        );
-        employeeId = result.insertId;
-        await conn.query('UPDATE hrm_users SET employee_id = ? WHERE id = ?', [employeeId, req.user.id]);
+      const employeeId = req.user.employeeId;
+      const updates = employeeValues.filter(([field]) => body[field] !== undefined);
+      const assignments = [];
+      const values = [];
+      if (name !== undefined) {
+        assignments.push('first_name = ?', 'last_name = ?');
+        values.push(firstName, lastName);
+      }
+      for (const [field, column] of updates) {
+        assignments.push(`${column} = ?`);
+        values.push(field === 'stipend' && body[field] !== '' ? Number(body[field]) : nullableValue(body[field]));
+      }
+      if (department !== undefined) {
+        assignments.push('department_id = ?');
+        values.push(departmentId);
+      }
+      if (assignments.length) {
+        await conn.query(`UPDATE hrm_employees SET ${assignments.join(', ')} WHERE id = ?`, [...values, employeeId]);
       }
 
       const [[savedUser]] = await conn.query('SELECT * FROM hrm_users WHERE id = ?', [req.user.id]);
@@ -240,7 +222,12 @@ router.patch(
       });
     } catch (e) {
       await conn.rollback();
-      if (e.code === 'ER_DUP_ENTRY') throw new ApiError(409, 'That Employee ID is already in use.');
+      if (e.code === 'ER_DUP_ENTRY') {
+        const duplicateDetails = `${e.sqlMessage || ''} ${e.message || ''}`;
+        if (/for key\s+['"`]?[^'"`]*employee_code[^'"`]*['"`]?/i.test(duplicateDetails))
+          throw new ApiError(409, 'That Employee ID is already in use.');
+        throw new ApiError(409, 'A record with these details already exists.');
+      }
       throw e;
     } finally {
       conn.release();

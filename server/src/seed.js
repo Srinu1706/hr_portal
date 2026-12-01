@@ -174,7 +174,7 @@ const schema = [
     bonus DECIMAL(12,2) NOT NULL DEFAULT 0,
     deductions DECIMAL(12,2) NOT NULL DEFAULT 0,
     net_pay DECIMAL(12,2) NOT NULL,
-    status ENUM('pending','paid') NOT NULL DEFAULT 'pending',
+    status ENUM('draft','approved','paid') NOT NULL DEFAULT 'draft',
     paid_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uniq_pay (employee_id, month),
@@ -433,15 +433,14 @@ async function seed() {
       for (const emp of employeeRows) {
         if (new Date(emp.joinDate) > d) continue;
         const monthly = Math.round(emp.salary / 12);
-        const allowances = Math.round(monthly * 0.12);
-        const bonus = m === 0 && rand() > 0.7 ? Math.round(monthly * 0.15) : 0;
-        const deductions = Math.round(monthly * 0.08);
-        const net = monthly + allowances + bonus - deductions;
-        const paid = m > 0 || rand() > 0.4;
+      const bonus = 0;
+      const deductions = 0;
+      const net = monthly;
+      const paid = m > 0 || rand() > 0.4;
         await conn.query(
           `INSERT INTO hrm_payroll (employee_id, month, basic, allowances, bonus, deductions, net_pay, status, paid_at)
            VALUES (?,?,?,?,?,?,?,?,?)`,
-          [emp.id, month, monthly, allowances, bonus, deductions, net, paid ? 'paid' : 'pending', paid ? new Date(Date.now() - between(2, 12) * 86400000) : null]
+          [emp.id, month, monthly, 0, bonus, deductions, net, paid ? 'paid' : 'approved', paid ? new Date(Date.now() - between(2, 12) * 86400000) : null]
         );
       }
     }

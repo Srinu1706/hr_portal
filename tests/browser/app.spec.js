@@ -42,7 +42,7 @@ function isAllowed(role, permissions) {
   return permissions.some((permission) => (DEFAULT_ROLE_PERMISSIONS[role] || []).includes(permission));
 }
 
-async function mockApi(page, role) {
+async function mockApi(page, role, { onEmployeeCreate } = {}) {
   const user = {
     id: role === 'super_admin' ? 1 : 2,
     name: `${roleNames[role]} Test`,
@@ -54,6 +54,10 @@ async function mockApi(page, role) {
   };
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/employees' && route.request().method() === 'POST') {
+      onEmployeeCreate?.(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { message: 'Employee added successfully.' } });
+    }
     if (url.pathname === '/api/auth/login') {
       return route.fulfill({ json: { token: 'browser-only-token', user } });
     }
@@ -224,6 +228,103 @@ test('login validation and rejected credentials remain on the sign-in page', asy
   await page.getByPlaceholder('Enter your password').fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in to workspace' }).click();
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
+});
+
+test('Add Employee validates fields, controls salary changes, and submits normalized values', async ({ page }) => {
+  let submittedEmployee;
+  await mockApi(page, 'hr', {
+    onEmployeeCreate: (employee) => { submittedEmployee = employee; },
+  });
+  await signIn(page, 'hr');
+  await page.goto('/employees');
+  await page.getByRole('button', { name: 'Add employee', exact: true }).click();
+
+  const firstName = page.getByLabel('First name');
+  const email = page.getByLabel('Work email');
+  await expect(page.getByText('Email is required.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add employee', exact: true }).last()).toBeDisabled();
+  await page.locator('form').evaluate((form) => form.requestSubmit());
+  await expect(page.getByText('Email is required.')).toBeVisible();
+  await expect(firstName).toBeFocused();
+
+  await firstName.fill('John1');
+  await expect(firstName).toHaveValue('John');
+  await firstName.fill('John--');
+  await page.getByLabel('Last name').focus();
+  await expect(page.getByText('Name can contain letters only.')).toBeVisible();
+  await firstName.fill('John');
+  await expect(page.getByText('Name can contain letters only.')).toHaveCount(0);
+  await firstName.fill('');
+  await firstName.evaluate((input) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData('text', 'Jo!hn');
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }));
+  });
+  await expect(firstName).toHaveValue('John');
+
+  const phone = page.getByLabel('Phone');
+  await phone.fill('abc');
+  await expect(phone).toHaveValue('');
+  await phone.evaluate((input) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData('text', '+1 (415) 555-0100');
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }));
+  });
+  await expect(phone).toHaveValue('1415555010');
+  await phone.fill('');
+  await phone.pressSequentially('12345abc678901');
+  await expect(phone).toHaveValue('1234567890');
+  await phone.fill('12345');
+  await page.getByLabel('Work email').focus();
+  await expect(page.getByText('Enter a valid 10-digit phone number.')).toBeVisible();
+  await phone.fill('4155550100');
+  await expect(page.getByText('Enter a valid 10-digit phone number.')).toHaveCount(0);
+
+  await email.fill('abc@');
+  await page.getByLabel('City').focus();
+  await expect(page.getByText('Enter a valid email address (example: name@company.com).')).toBeVisible();
+  await email.fill('  JOHN@EXAMPLE.COM  ');
+  await expect(page.getByText('Enter a valid email address (example: name@company.com).')).toHaveCount(0);
+
+  const salary = page.getByLabel('Annual salary (INR)');
+  await salary.fill('');
+  await page.getByLabel('Start date').focus();
+  await expect(page.getByText('Salary is required.')).toBeVisible();
+  await salary.fill('50abc000');
+  await expect(salary).toHaveValue('50000');
+  await page.getByLabel('Start date').focus();
+  await expect(page.getByText('Salary must be between 1,20,000 and 1,00,00,000.')).toBeVisible();
+  await salary.focus();
+  await expect(salary).toHaveValue('50000');
+  await salary.fill('120000');
+  await page.getByLabel('Start date').focus();
+  await expect(salary).toHaveValue('1,20,000');
+  await expect(page.getByRole('button', { name: 'Decrease salary' })).toBeDisabled();
+  await salary.focus();
+  await expect(salary).toHaveValue('120000');
+  await page.getByRole('button', { name: 'Increase salary' }).click();
+  await expect(salary).toHaveValue('1,25,000');
+  await page.getByRole('button', { name: 'Decrease salary' }).click();
+  await expect(salary).toHaveValue('1,20,000');
+  await expect(page.getByRole('button', { name: 'Decrease salary' })).toBeDisabled();
+  await salary.focus();
+  await expect(salary).toHaveValue('120000');
+  await salary.fill('10000000');
+  await page.getByLabel('Start date').focus();
+  await expect(salary).toHaveValue('1,00,00,000');
+  await expect(page.getByRole('button', { name: 'Increase salary' })).toBeDisabled();
+  await salary.focus();
+  await salary.dispatchEvent('wheel');
+  await expect(salary).toHaveValue('1,00,00,000');
+
+  await page.getByLabel('Job title').fill('Designer');
+  await page.getByLabel('Last name').fill("O'Neil");
+  await email.fill('  JOHN@EXAMPLE.COM  ');
+  await page.locator('form').evaluate((form) => form.requestSubmit());
+  await expect.poll(() => submittedEmployee).toBeTruthy();
+  expect(submittedEmployee.email).toBe('john@example.com');
+  expect(submittedEmployee.salary).toBe(10000000);
+  expect(submittedEmployee.phone).toBe('4155550100');
 });
 
 for (const role of Object.keys(roleNames)) {

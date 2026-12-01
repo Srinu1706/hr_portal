@@ -63,6 +63,7 @@ export function createApp() {
         status >= 500
           ? 'Something went wrong on our end. Please try again.'
           : err.message || 'Request failed.',
+      ...(err.errors ? { errors: err.errors } : {}),
     });
   });
 

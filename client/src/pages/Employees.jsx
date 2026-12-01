@@ -18,7 +18,6 @@ import {
   Phone,
   Plus,
   ShieldCheck,
-  Trash2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -48,6 +47,17 @@ import {
   capitalize,
 } from '../components/ui';
 import { DocumentDetailModal, DocumentRow } from './documents/document-ui';
+import { SALARY_MAX, SALARY_MIN, SALARY_STEP } from '../config/employee';
+import {
+  EMPLOYEE_FORM_VALIDATORS,
+  formatIndianSalary,
+  sanitizeName,
+  sanitizePhone,
+  sanitizeSalary,
+  getChangedEmployeeFields,
+  validateEmployeeForm,
+  validatePassword,
+} from '../lib/employee-validation';
 
 const STATUSES = ['active', 'probation', 'on-leave', 'inactive'];
 const EMP_TYPES = ['full-time', 'part-time', 'contract', 'intern'];
@@ -76,6 +86,48 @@ const emptyForm = {
   role: 'employee',
 };
 
+const normalizeDate = (value) => {
+  if (!value) return '';
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : text.slice(0, 10);
+};
+
+const employeeFormFromRecord = (record) => ({
+  ...emptyForm,
+  ...Object.fromEntries(
+    Object.keys(emptyForm).map((key) => [key, record[key] ?? emptyForm[key]])
+  ),
+  date_of_birth: normalizeDate(record.date_of_birth),
+  join_date: normalizeDate(record.join_date),
+  salary: record.salary == null || record.salary === ''
+    ? ''
+    : String(Number(record.salary)),
+  department_id: record.department_id ?? '',
+  phone: record.phone == null ? '' : String(record.phone),
+  create_login: false,
+  password: '',
+});
+
+const normalizeEmployeeForm = (form) => ({
+  first_name: form.first_name.trim(),
+  last_name: form.last_name.trim(),
+  email: form.email.trim().toLowerCase(),
+  phone: form.phone || null,
+  salary: form.salary === '' ? '' : Number(form.salary),
+  department_id: form.department_id ? Number(form.department_id) : null,
+  gender: form.gender,
+  date_of_birth: normalizeDate(form.date_of_birth) || null,
+  address: form.address || null,
+  city: form.city || null,
+  country: form.country || null,
+  designation: form.designation.trim(),
+  employment_type: form.employment_type,
+  status: form.status,
+  join_date: normalizeDate(form.join_date),
+  avatar_color: form.avatar_color,
+  bio: form.bio || null,
+});
+
 export default function Employees() {
   const { can } = useAuth();
   const toast = useToast();
@@ -90,7 +142,7 @@ export default function Employees() {
   const [departments, setDepartments] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [deleting, setDeleting] = useState(null);
+  const [deactivating, setDeactivating] = useState(null);
   const [profileId, setProfileId] = useState(null);
 
   const load = useCallback(async () => {
@@ -130,16 +182,21 @@ export default function Employees() {
     setEditing(null);
     setFormOpen(true);
   };
-  const openEdit = (emp) => {
-    setEditing(emp);
+  const openEdit = async (emp) => {
+    try {
+      const detail = await api.get(`/employees/${emp.id}`);
+      setEditing(detail.employee ? detail.employee : emp);
+    } catch {
+      setEditing(emp);
+    }
     setFormOpen(true);
   };
 
-  const remove = async () => {
+  const deactivate = async () => {
     try {
-      await api.del(`/employees/${deleting.id}`);
-      toast.success(`${deleting.first_name} ${deleting.last_name} was removed.`);
-      setDeleting(null);
+      await api.del(`/employees/${deactivating.id}`);
+      toast.success(`${deactivating.first_name} ${deactivating.last_name} was deactivated.`);
+      setDeactivating(null);
       load();
     } catch (err) {
       toast.error(err.message);
@@ -230,12 +287,12 @@ export default function Employees() {
               manager={manager}
               onView={() => setProfileId(emp.id)}
               onEdit={() => openEdit(emp)}
-              onDelete={() => setDeleting(emp)}
+              onDeactivate={() => setDeactivating(emp)}
             />
           ))}
         </div>
       ) : (
-        <TableView data={data.data} manager={manager} onView={setProfileId} onEdit={openEdit} onDelete={setDeleting} />
+        <TableView data={data.data} manager={manager} onView={setProfileId} onEdit={openEdit} onDeactivate={setDeactivating} />
       )}
 
       {data.pagination && (
@@ -251,30 +308,30 @@ export default function Employees() {
       />
 
       <Modal
-        open={Boolean(deleting)}
-        onClose={() => setDeleting(null)}
-        title="Remove employee"
-        subtitle="This permanently deletes their records."
-        icon={Trash2}
+        open={Boolean(deactivating)}
+        onClose={() => setDeactivating(null)}
+        title="Deactivate employee"
+        subtitle="Disable their account while preserving their records."
+        icon={UserMinus}
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setDeleting(null)}>Cancel</Button>
-            <Button variant="danger" onClick={remove} icon={Trash2}>Remove employee</Button>
+            <Button variant="secondary" onClick={() => setDeactivating(null)}>Cancel</Button>
+            <Button variant="danger" onClick={deactivate} icon={UserMinus}>Deactivate employee</Button>
           </>
         }
       >
-        {deleting && (
+        {deactivating && (
           <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
-            <Avatar name={`${deleting.first_name} ${deleting.last_name}`} color={deleting.avatar_color} size="md" />
+            <Avatar name={`${deactivating.first_name} ${deactivating.last_name}`} color={deactivating.avatar_color} size="md" />
             <div>
-              <p className="text-sm font-semibold text-ink-900">{deleting.first_name} {deleting.last_name}</p>
-              <p className="text-xs text-slate-500">{deleting.designation} · {deleting.department_name}</p>
+              <p className="text-sm font-semibold text-ink-900">{deactivating.first_name} {deactivating.last_name}</p>
+              <p className="text-xs text-slate-500">{deactivating.designation} · {deactivating.department_name}</p>
             </div>
           </div>
         )}
         <p className="mt-4 text-[13px] leading-relaxed text-slate-500">
-          This will remove <strong className="text-ink-700">attendance, leave and payroll history</strong> for this person. This action cannot be undone.
+          This disables the employee and any linked login. Their attendance, leave, payroll, and document history will be kept.
         </p>
       </Modal>
 
@@ -292,7 +349,7 @@ function FilterChip({ label, onClear }) {
   );
 }
 
-function GridView({ emp, manager, onView, onEdit, onDelete }) {
+function GridView({ emp, manager, onView, onEdit, onDeactivate }) {
   return (
     <Card hover className="group relative flex flex-col p-5">
       <div className="flex items-start justify-between">
@@ -301,7 +358,7 @@ function GridView({ emp, manager, onView, onEdit, onDelete }) {
           {manager && (
             <>
               <button onClick={onEdit} className="icon-btn h-8 w-8 bg-slate-50" title="Edit employee"><Pencil size={14} /></button>
-              <button onClick={onDelete} className="icon-btn h-8 w-8 bg-slate-50 hover:bg-rose-50 hover:text-rose-600" title="Remove employee"><Trash2 size={14} /></button>
+              <button onClick={onDeactivate} className="icon-btn h-8 w-8 bg-slate-50 hover:bg-rose-50 hover:text-rose-600" title="Deactivate employee"><UserMinus size={14} /></button>
             </>
           )}
         </div>
@@ -327,7 +384,7 @@ function GridView({ emp, manager, onView, onEdit, onDelete }) {
   );
 }
 
-function TableView({ data, manager, onView, onEdit, onDelete }) {
+function TableView({ data, manager, onView, onEdit, onDeactivate }) {
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -366,7 +423,7 @@ function TableView({ data, manager, onView, onEdit, onDelete }) {
                     {manager && (
                       <>
                         <button onClick={() => onEdit(emp)} className="icon-btn h-8 w-8" title="Edit"><Pencil size={14} /></button>
-                        <button onClick={() => onDelete(emp)} className="icon-btn h-8 w-8 hover:bg-rose-50 hover:text-rose-600" title="Delete"><Trash2 size={14} /></button>
+                        <button onClick={() => onDeactivate(emp)} className="icon-btn h-8 w-8 hover:bg-rose-50 hover:text-rose-600" title="Deactivate"><UserMinus size={14} /></button>
                       </>
                     )}
                   </div>
@@ -386,45 +443,127 @@ function TableView({ data, manager, onView, onEdit, onDelete }) {
 function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
   const toast = useToast();
   const [form, setForm] = useState(emptyForm);
+  const [baselineForm, setBaselineForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [touched, setTouched] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [salaryFocused, setSalaryFocused] = useState(false);
+  const normalized = normalizeEmployeeForm(form);
+  const changedFields = editing ? getChangedEmployeeFields(normalized, baselineForm) : null;
+  const formErrors = validateEmployeeForm(
+    editing ? changedFields : form,
+    { partial: Boolean(editing) }
+  );
+  const formIsValid = Object.keys(formErrors).length === 0;
+  const formFields = Object.keys(emptyForm);
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setFieldErrors({});
+    setTouched({});
+    setSalaryFocused(false);
     if (editing) {
-      setForm({
-        ...emptyForm,
-        ...Object.fromEntries(Object.keys(emptyForm).map((k) => [k, editing[k] ?? emptyForm[k]])),
-        salary: editing.salary ?? '',
-        department_id: editing.department_id ?? '',
-      });
+      const populated = employeeFormFromRecord(editing);
+      setForm(populated);
+      setBaselineForm(populated);
     } else {
       setForm({ ...emptyForm, join_date: new Date().toISOString().slice(0, 10) });
     }
   }, [open, editing]);
 
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const errorFor = (field) => touched[field] ? fieldErrors[field] || '' : '';
+  const sanitize = (field, value) => {
+    if (field === 'first_name' || field === 'last_name') return sanitizeName(value);
+    if (field === 'phone') return sanitizePhone(value);
+    if (field === 'salary') return sanitizeSalary(value);
+    return value;
+  };
+  const updateField = (field, rawValue) => {
+    const value = sanitize(field, rawValue);
+    setForm((current) => ({ ...current, [field]: value }));
+    if (touched[field]) {
+      const validate = EMPLOYEE_FORM_VALIDATORS[field] ||
+        (field === 'password' ? validatePassword : null);
+      if (validate) setFieldErrors((current) => ({ ...current, [field]: validate(value) }));
+    }
+  };
+  const set = (key) => (e) => updateField(key, e.target.value);
+  const touchField = (field) => () => {
+    setTouched((current) => ({ ...current, [field]: true }));
+    const validate = EMPLOYEE_FORM_VALIDATORS[field] ||
+      (field === 'password' ? validatePassword : null);
+    if (validate) setFieldErrors((current) => ({ ...current, [field]: validate(form[field] || '') }));
+  };
+  const pasteSanitized = (field) => (e) => {
+    e.preventDefault();
+    const input = e.currentTarget;
+    const currentValue = form[field] || '';
+    const start = input.selectionStart ?? currentValue.length;
+    const end = input.selectionEnd ?? currentValue.length;
+    const inserted = sanitize(field, e.clipboardData.getData('text'));
+    const nextValue = sanitize(
+      field,
+      `${currentValue.slice(0, start)}${inserted}${currentValue.slice(end)}`
+    );
+    updateField(field, nextValue);
+    const caret = start + inserted.length;
+    requestAnimationFrame(() => input.setSelectionRange(caret, caret));
+  };
+  const adjustSalary = (direction) => {
+    const current = form.salary === '' ? null : Number(form.salary);
+    const next = current === null
+      ? SALARY_MIN
+      : Math.min(SALARY_MAX, Math.max(SALARY_MIN, current + direction * SALARY_STEP));
+    updateField('salary', String(next));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setError('');
+    const payload = editing ? changedFields : null;
+    const validationErrors = validateEmployeeForm(
+      editing ? payload : form,
+      { partial: Boolean(editing) }
+    );
+    setTouched(Object.fromEntries(formFields.map((field) => [field, true])));
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length) {
+      const firstInvalid = Object.keys(EMPLOYEE_FORM_VALIDATORS).find((field) => validationErrors[field]) ||
+        (validationErrors.password ? 'password' : null);
+      if (firstInvalid) document.getElementById(`employee-${firstInvalid}`)?.focus();
+      return;
+    }
+
+    setSaving(true);
     try {
-      if (!form.first_name || !form.last_name || !form.email || !form.designation || !form.join_date) {
-        throw new Error('Please fill in name, email, role and start date.');
-      }
-      const payload = { ...form, salary: Number(form.salary) || 0, department_id: form.department_id ? Number(form.department_id) : null };
       if (editing) {
+        if (Object.keys(payload).length === 0) {
+          toast.success('No changes to save.');
+          onSaved();
+          return;
+        }
         await api.put(`/employees/${editing.id}`, payload);
         toast.success('Employee details updated.');
       } else {
-        await api.post('/employees', payload);
+        await api.post('/employees', { ...form, ...normalized });
         toast.success('Employee added to your team.');
       }
       onSaved();
     } catch (err) {
       setError(err.message);
+      if (err.errors) {
+        const backendErrors = err.errors;
+        const invalidFields = Object.keys(backendErrors);
+        setTouched((current) => ({
+          ...current,
+          ...Object.fromEntries(invalidFields.map((field) => [field, true])),
+        }));
+        setFieldErrors((current) => ({ ...current, ...backendErrors }));
+        const firstInvalid = Object.keys(EMPLOYEE_FORM_VALIDATORS).find((field) => backendErrors[field]);
+        if (firstInvalid) requestAnimationFrame(() => document.getElementById(`employee-${firstInvalid}`)?.focus());
+      }
     } finally {
       setSaving(false);
     }
@@ -441,22 +580,67 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={submit} loading={saving} icon={editing ? undefined : Plus}>
+          <Button variant="primary" onClick={submit} loading={saving} disabled={!formIsValid} icon={editing ? undefined : Plus}>
             {editing ? 'Save changes' : 'Add employee'}
           </Button>
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-6">
+      <form noValidate onSubmit={submit} className="space-y-6">
         {error && <div className="rounded-xl bg-rose-50 px-4 py-3 text-[12.5px] font-medium text-rose-600">{error}</div>}
 
         <div>
           <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Personal information</h3>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="First name" required value={form.first_name} onChange={set('first_name')} placeholder="Sarah" />
-            <Input label="Last name" required value={form.last_name} onChange={set('last_name')} placeholder="Chen" />
-            <Input label="Work email" type="email" required icon={Mail} value={form.email} onChange={set('email')} placeholder="sarah@aurorahr.com" />
-            <Input label="Phone" icon={Phone} value={form.phone} onChange={set('phone')} placeholder="+1 (415) 555-0100" />
+            <Input
+              id="employee-first_name"
+              label="First name"
+              required
+              value={form.first_name}
+              onChange={set('first_name')}
+              onPaste={pasteSanitized('first_name')}
+              onBlur={touchField('first_name')}
+              error={errorFor('first_name')}
+              placeholder="Sarah"
+            />
+            <Input
+              id="employee-last_name"
+              label="Last name"
+              required
+              value={form.last_name}
+              onChange={set('last_name')}
+              onPaste={pasteSanitized('last_name')}
+              onBlur={touchField('last_name')}
+              error={errorFor('last_name')}
+              placeholder="Chen"
+            />
+            <Input
+              id="employee-email"
+              label="Work email"
+              type="email"
+              maxLength={120}
+              required
+              icon={Mail}
+              value={form.email}
+              onChange={set('email')}
+              onBlur={touchField('email')}
+              error={errorFor('email')}
+              placeholder="sarah@aurorahr.com"
+            />
+            <Input
+              id="employee-phone"
+              label="Phone"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              icon={Phone}
+              value={form.phone}
+              onChange={set('phone')}
+              onPaste={pasteSanitized('phone')}
+              onBlur={touchField('phone')}
+              error={errorFor('phone')}
+              placeholder="4155550100"
+            />
             <Select label="Gender" value={form.gender} onChange={set('gender')}>
               <option value="female">Female</option>
               <option value="male">Male</option>
@@ -476,15 +660,82 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
               <option value="">Unassigned</option>
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </Select>
-            <Input label="Job title" required value={form.designation} onChange={set('designation')} placeholder="Product Designer" />
+            <Input
+              id="employee-designation"
+              label="Job title"
+              required
+              value={form.designation}
+              onChange={set('designation')}
+              onBlur={touchField('designation')}
+              error={errorFor('designation')}
+              placeholder="Product Designer"
+            />
             <Select label="Employment type" value={form.employment_type} onChange={set('employment_type')}>
               {EMP_TYPES.map((t) => <option key={t} value={t}>{capitalize(t)}</option>)}
             </Select>
             <Select label="Status" value={form.status} onChange={set('status')}>
               {STATUSES.map((s) => <option key={s} value={s}>{capitalize(s)}</option>)}
             </Select>
-            <Input label="Start date" type="date" required value={form.join_date} onChange={set('join_date')} />
-            <Input label="Annual salary (INR)" type="number" min="0" step="1000" value={form.salary} onChange={set('salary')} placeholder="950000" />
+            <Input
+              id="employee-join_date"
+              label="Start date"
+              type="date"
+              required
+              value={form.join_date}
+              onChange={set('join_date')}
+              onBlur={touchField('join_date')}
+              error={errorFor('join_date')}
+            />
+            <Field
+              label="Annual salary (INR)"
+              required
+              htmlFor="employee-salary"
+              error={errorFor('salary')}
+              errorId="employee-salary-error"
+              hint={`Allowed range: ${formatIndianSalary(SALARY_MIN)} – ${formatIndianSalary(SALARY_MAX)}.`}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  id="employee-salary"
+                  type="text"
+                  inputMode="numeric"
+                  className={clsx(
+                    'input',
+                    errorFor('salary') && 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10'
+                  )}
+                  value={salaryFocused ? form.salary : formatIndianSalary(form.salary)}
+                  onFocus={() => setSalaryFocused(true)}
+                  onChange={set('salary')}
+                  onPaste={pasteSanitized('salary')}
+                  onBlur={() => {
+                    touchField('salary')();
+                    setSalaryFocused(false);
+                  }}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  aria-invalid={errorFor('salary') ? 'true' : undefined}
+                  aria-describedby={errorFor('salary') ? 'employee-salary-error' : undefined}
+                  placeholder="120000"
+                />
+                <button
+                  type="button"
+                  className="btn-secondary h-10 w-10 shrink-0 p-0 text-lg"
+                  aria-label="Decrease salary"
+                  disabled={!form.salary || Number(form.salary) <= SALARY_MIN}
+                  onClick={() => adjustSalary(-1)}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary h-10 w-10 shrink-0 p-0 text-lg"
+                  aria-label="Increase salary"
+                  disabled={Boolean(form.salary) && Number(form.salary) >= SALARY_MAX}
+                  onClick={() => adjustSalary(1)}
+                >
+                  +
+                </button>
+              </div>
+            </Field>
           </div>
         </div>
 
@@ -527,7 +778,15 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
                   id="employee-create-login"
                   name="create_login"
                   checked={Boolean(form.create_login)}
-                  onChange={(e) => setForm((f) => ({ ...f, create_login: e.target.checked }))}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, create_login: e.target.checked }));
+                    if (e.target.checked && touched.password) {
+                      setFieldErrors((current) => ({
+                        ...current,
+                        password: validatePassword(form.password),
+                      }));
+                    }
+                  }}
                   className="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
                 />
               </label>
@@ -540,9 +799,12 @@ function EmployeeForm({ open, onClose, editing, departments, onSaved }) {
                     label="Temporary password"
                     type="password"
                     icon={Lock}
+                    id="employee-password"
                     required={form.create_login}
                     value={form.password}
                     onChange={set('password')}
+                    onBlur={touchField('password')}
+                    error={errorFor('password')}
                     placeholder="Min. 8 characters"
                   />
                 </div>
