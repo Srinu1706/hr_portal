@@ -2,6 +2,7 @@ import { testConnection } from './db.js';
 import { createApp } from './app.js';
 import { runDocumentReminders } from './services/document-notifications.js';
 import { publishDueAnnouncements } from './services/announcements.js';
+import { finalizeDueResignations } from './services/offboarding.js';
 const PORT = Number(process.env.PORT) || 4001;
 const app = createApp();
 
@@ -19,6 +20,14 @@ function scheduleAnnouncementPublisher() {
   setInterval(run, 60_000).unref?.();
 }
 
+function scheduleOffboardingFinalizer() {
+  const run = () => finalizeDueResignations().catch((err) =>
+    console.error('Offboarding finalization job failed:', err.message)
+  );
+  run();
+  setInterval(run, 60 * 60 * 1000).unref?.();
+}
+
 let retries = 5;
 while (retries > 0) {
   try {
@@ -28,6 +37,7 @@ while (retries > 0) {
       console.log(`✓ Aurora HR API running at http://localhost:${PORT}`);
       scheduleDocumentReminders();
       scheduleAnnouncementPublisher();
+      scheduleOffboardingFinalizer();
     });
     break;
   } catch (err) {

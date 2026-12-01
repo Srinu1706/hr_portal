@@ -65,7 +65,7 @@ router.get(
     let balance = null;
     if (req.user.employeeId) {
       const [[used]] = await pool.query(
-        `SELECT COALESCE(SUM(days), 0) AS annual_used,
+        `SELECT COALESCE(SUM(CASE WHEN type = 'annual' THEN days END), 0) AS annual_used,
                 COALESCE(SUM(CASE WHEN type = 'sick' THEN days END), 0) AS sick_used
          FROM hrm_leaves
          WHERE employee_id = ? AND status = 'approved' AND YEAR(start_date) = YEAR(CURDATE())`,
@@ -162,7 +162,11 @@ router.delete(
       throw new ApiError(403, 'You can only cancel your own requests.');
     if (leave.status !== 'pending') throw new ApiError(400, 'Only pending requests can be cancelled.');
 
-    await pool.query("UPDATE hrm_leaves SET status = 'cancelled' WHERE id = ?", [req.params.id]);
+    const [result] = await pool.query(
+      "UPDATE hrm_leaves SET status = 'cancelled' WHERE id = ? AND status = 'pending'",
+      [req.params.id]
+    );
+    if (!result.affectedRows) throw new ApiError(400, 'Only pending requests can be cancelled.');
     res.json({ message: 'Leave request cancelled.' });
   })
 );

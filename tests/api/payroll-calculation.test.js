@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePayroll } from '../../server/src/routes/payroll.js';
+import {
+  assessAttendanceForPeriod,
+  calculatePayroll,
+} from '../../server/src/routes/payroll.js';
+
+const decemberWeekdays = () => {
+  const dates = [];
+  for (let day = 1; day <= 31; day++) {
+    const date = `2026-12-${String(day).padStart(2, '0')}`;
+    if (![0, 6].includes(new Date(`${date}T00:00:00`).getDay())) dates.push(date);
+  }
+  return dates;
+};
+
+const attendanceSummary = ({ cutoff = '2026-12-31', attendanceRows = [], leaveRows = [] } = {}) =>
+  assessAttendanceForPeriod({
+    employee: { salary: 245004, join_date: '2026-01-01' },
+    first: '2026-12-01',
+    last: '2026-12-31',
+    cutoff,
+    attendanceRows,
+    leaveRows,
+  });
 
 describe('payroll calculations', () => {
   it('uses no default allowance or deduction components', () => {
@@ -31,6 +53,88 @@ describe('payroll calculations', () => {
     });
     expect(result.basic).toBe(10000);
     expect(result.gross).toBe(10000);
+  });
+
+  it('uses the full-precision workday ratio when prorating basic pay and allowances', () => {
+    const result = calculatePayroll({
+      annualSalary: 120000,
+      prorationFactor: 10 / 22,
+      components: { hra: 6000 },
+    });
+    expect(result.basic).toBe(4545.45);
+    expect(result.hra).toBe(2727.27);
+  });
+
+  it('previews one payable day on December 1 against the full month denominator', () => {
+    const summary = attendanceSummary({
+      cutoff: '2026-12-01',
+      attendanceRows: [{ date: '2026-12-01', status: 'present' }],
+    });
+    const result = calculatePayroll({
+      annualSalary: 245004,
+      prorationFactor: summary.earningsRatio,
+      lopDays: 0,
+    });
+
+    expect(summary.totalWorkingDays).toBe(23);
+    expect(summary.payableDays).toBe(1);
+    expect(result.basic).toBe(887.7);
+  });
+
+  it('pays full basic for 23 payable days and reduces it proportionally for 22 without LOP deduction', () => {
+    const dates = decemberWeekdays();
+    expect(dates).toHaveLength(23);
+    const fullMonth = attendanceSummary({
+      attendanceRows: dates.map((date) => ({ date, status: 'present' })),
+    });
+    const oneUnpaidDay = attendanceSummary({
+      attendanceRows: dates.map((date, index) => ({
+        date,
+        status: index === 22 ? 'absent' : 'present',
+      })),
+    });
+    const fullPay = calculatePayroll({
+      annualSalary: 245004,
+      prorationFactor: fullMonth.earningsRatio,
+      lopDays: fullMonth.lopDays,
+      lopPercent: 0,
+    });
+    const proratedPay = calculatePayroll({
+      annualSalary: 245004,
+      prorationFactor: oneUnpaidDay.earningsRatio,
+      lopDays: oneUnpaidDay.lopDays,
+      lopPercent: 0,
+    });
+
+    expect(fullPay.basic).toBe(20417);
+    expect(proratedPay.basic).toBe(19529.3);
+    expect(proratedPay.lop).toBe(0);
+    expect(proratedPay.net).toBe(19529.3);
+  });
+
+  it('counts approved paid leave once, counts a half-day as half payable, and flags missing attendance', () => {
+    const paidLeave = attendanceSummary({
+      cutoff: '2026-12-01',
+      attendanceRows: [{ date: '2026-12-01', status: 'present' }],
+      leaveRows: [{
+        type: 'annual',
+        start_date: '2026-12-01',
+        end_date: '2026-12-01',
+        status: 'approved',
+      }],
+    });
+    const halfDay = attendanceSummary({
+      cutoff: '2026-12-01',
+      attendanceRows: [{ date: '2026-12-01', status: 'half-day' }],
+    });
+    const missing = attendanceSummary({ cutoff: '2026-12-01' });
+
+    expect(paidLeave.payableDays).toBe(1);
+    expect(paidLeave.unresolvedDates).not.toContain('2026-12-01');
+    expect(halfDay.payableDays).toBe(0.5);
+    expect(halfDay.lopDays).toBe(0.5);
+    expect(missing.payableDays).toBe(0);
+    expect(missing.unresolvedDates).toContain('2026-12-01');
   });
 
   it('applies PF only when enabled and caps the PF wage at 15000', () => {

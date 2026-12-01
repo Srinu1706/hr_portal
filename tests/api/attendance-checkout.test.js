@@ -1,0 +1,144 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import bcrypt from 'bcryptjs';
+import request from 'supertest';
+
+const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
+
+vi.mock('../../server/src/db.js', () => ({
+  default: { query: poolQuery },
+  testConnection: vi.fn(),
+}));
+
+const { createApp } = await import('../../server/src/app.js');
+const app = createApp();
+const password = 'isolated-test-password';
+const employeeId = 1005;
+const employee = {
+  id: 4,
+  name: 'Employee Test',
+  email: 'employee@example.test',
+  role: 'employee',
+  employee_id: employeeId,
+  avatar_color: 'indigo',
+  is_active: 1,
+  last_login: null,
+  password_hash: '',
+};
+let attendance;
+let checkoutRaces;
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = 'aurora-hr-attendance-tests-only-secret';
+  employee.password_hash = await bcrypt.hash(password, 4);
+});
+
+beforeEach(() => {
+  attendance = {
+    id: 81,
+    employee_id: employeeId,
+    check_in: '09:00:00',
+    check_out: null,
+    status: 'present',
+    work_hours: 0,
+  };
+  checkoutRaces = false;
+  poolQuery.mockReset();
+  poolQuery.mockImplementation(async (sql, params = []) => {
+    const query = String(sql).replace(/\s+/g, ' ').trim();
+
+    if (query.startsWith('SELECT * FROM hrm_users WHERE email = ?')) return [[employee], []];
+    if (query.startsWith('SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login FROM hrm_users WHERE id = ?')) {
+      return [[employee], []];
+    }
+    if (query.startsWith('SELECT permission FROM hrm_role_permissions WHERE role = ?')) {
+      return [[{ permission: 'attendance.self' }], []];
+    }
+    if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
+    if (query === 'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
+      return [attendance ? [{ ...attendance }] : [], []];
+    }
+    if (query.startsWith('UPDATE hrm_attendance SET check_out = ?, work_hours = ?')) {
+      if (checkoutRaces) {
+        attendance.check_out = '11:00:00';
+        return [{ affectedRows: 0 }, []];
+      }
+      if (attendance?.check_in && !attendance.check_out) {
+        attendance.check_out = params[0];
+        attendance.work_hours = params[1];
+        return [{ affectedRows: 1 }, []];
+      }
+      return [{ affectedRows: 0 }, []];
+    }
+    if (query.startsWith('SELECT a.*, e.first_name') && query.includes('WHERE a.id = ?')) {
+      return [attendance ? [{ ...attendance }] : [], []];
+    }
+    return [[], []];
+  });
+});
+
+async function loginAsEmployee() {
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({ email: employee.email, password });
+  expect(response.status).toBe(200);
+  return response.body.token;
+}
+
+describe('attendance check-out', () => {
+  it('rejects manually marked attendance without a check-in', async () => {
+    const token = await loginAsEmployee();
+    attendance.check_in = null;
+    attendance.check_out = null;
+
+    const response = await request(app)
+      .post('/api/attendance/check-out')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('You need to check in first.');
+    expect(poolQuery.mock.calls.some(([sql]) =>
+      String(sql).startsWith('UPDATE hrm_attendance SET check_out = ?')
+    )).toBe(false);
+  });
+
+  it('checks out successfully after a valid check-in', async () => {
+    const token = await loginAsEmployee();
+
+    const response = await request(app)
+      .post('/api/attendance/check-out')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.record.check_out).toBeTruthy();
+    expect(response.body.record.work_hours).toBeGreaterThan(0);
+    const updateCall = poolQuery.mock.calls.find(([sql]) =>
+      String(sql).startsWith('UPDATE hrm_attendance SET check_out = ?')
+    );
+    expect(updateCall[0]).toContain('check_in IS NOT NULL AND check_out IS NULL');
+  });
+
+  it('returns conflict if the attendance row is already checked out', async () => {
+    const token = await loginAsEmployee();
+    attendance.check_out = '17:00:00';
+
+    const response = await request(app)
+      .post('/api/attendance/check-out')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('You have already checked out today.');
+  });
+
+  it('rejects the losing request when another check-out wins the update race', async () => {
+    const token = await loginAsEmployee();
+    checkoutRaces = true;
+
+    const response = await request(app)
+      .post('/api/attendance/check-out')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe('You have already checked out today.');
+    expect(attendance.check_out).toBe('11:00:00');
+  });
+});

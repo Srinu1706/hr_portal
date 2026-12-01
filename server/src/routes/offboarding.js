@@ -4,6 +4,7 @@ import { asyncHandler, ApiError } from '../utils.js';
 import { authenticate, requireAnyPermission, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
 import { generateExitDocPdf } from '../services/pdf.js';
+import { finalizeDueResignations } from '../services/offboarding.js';
 
 const router = Router();
 router.use(authenticate);
@@ -79,20 +80,33 @@ router.post(
     expDate.setDate(expDate.getDate() + noticeDuration);
     const expectedLwd = expDate.toISOString().slice(0, 10);
 
-    const [resResult] = await pool.query(`
-      INSERT INTO employee_resignations
-        (employee_id, resignation_date, proposed_last_working_day, reason, comments, status)
-      VALUES (?,?,?,?,?,'pending')
-    `, [targetEmpId, resignation_date, proposed_last_working_day, reason, comments || null]);
+    const conn = await pool.getConnection();
+    let transactionStarted = false;
+    let resignationId;
+    try {
+      await conn.beginTransaction();
+      transactionStarted = true;
+      const [resResult] = await conn.query(`
+        INSERT INTO employee_resignations
+          (employee_id, resignation_date, proposed_last_working_day, reason, comments, status)
+        VALUES (?,?,?,?,?,'pending')
+      `, [targetEmpId, resignation_date, proposed_last_working_day, reason, comments || null]);
 
-    const resignationId = resResult.insertId;
+      resignationId = resResult.insertId;
+      await conn.query(`
+        INSERT INTO notice_period_records
+          (resignation_id, employee_id, notice_duration_days, submission_date, expected_lwd, status)
+        VALUES (?,?,?,?,?,'serving')
+      `, [resignationId, targetEmpId, noticeDuration, resignation_date, expectedLwd]);
 
-    // Create Notice Period Record
-    await pool.query(`
-      INSERT INTO notice_period_records
-        (resignation_id, employee_id, notice_duration_days, submission_date, expected_lwd, status)
-      VALUES (?,?,?,?,?,'serving')
-    `, [resignationId, targetEmpId, noticeDuration, resignation_date, expectedLwd]);
+      await conn.commit();
+      transactionStarted = false;
+    } catch (err) {
+      if (transactionStarted) await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
 
     await audit(req, {
       action: 'offboarding.resignation.submit',
@@ -142,10 +156,7 @@ router.patch(
         WHERE resignation_id = ?
       `, [finalLwd, id]);
 
-      // If approved last working day is today or past, mark employee inactive
-      if (new Date(finalLwd) <= new Date()) {
-        await pool.query("UPDATE hrm_employees SET status = 'inactive' WHERE id = ?", [resignation.employee_id]);
-      }
+      await finalizeDueResignations({ resignationId: id });
     } else if (status === 'rejected') {
       await pool.query("UPDATE notice_period_records SET status = 'waived' WHERE resignation_id = ?", [id]);
     }

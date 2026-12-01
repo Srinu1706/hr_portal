@@ -39,6 +39,11 @@ async function migrate() {
     `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(120) NULL`,
     `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS approved_at DATETIME NULL`,
     `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS approved_by INT NULL`,
+    `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS unresolved_attendance_days DECIMAL(5,1) NOT NULL DEFAULT 0`,
+    `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS attendance_review_required TINYINT(1) NOT NULL DEFAULT 0`,
+    `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS monthly_hra_snapshot DECIMAL(12,2) NULL DEFAULT NULL`,
+    `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS monthly_special_allowance_snapshot DECIMAL(12,2) NULL DEFAULT NULL`,
+    `ALTER TABLE hrm_payroll ADD COLUMN IF NOT EXISTS monthly_other_allowance_snapshot DECIMAL(12,2) NULL DEFAULT NULL`,
     `UPDATE hrm_payroll SET status = 'draft' WHERE status = 'pending'`,
   ];
 

@@ -51,8 +51,12 @@ function ManagerPayroll() {
   const [slipId, setSlipId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [eligible, setEligible] = useState([]);
+  const [cutoffReached, setCutoffReached] = useState(false);
+  const [cutoffDate, setCutoffDate] = useState(null);
   const [selectedEmployeeIds, setSelectedEmployeeIds] = useState([]);
   const [draftEdit, setDraftEdit] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -72,9 +76,17 @@ function ManagerPayroll() {
   useEffect(() => {
     if (!canManage) return;
     api.get(`/payroll/eligible?month=${month}`)
-      .then((res) => setEligible(res.employees || []))
-      .catch(() => setEligible([]));
-  }, [month, canManage]);
+      .then((res) => {
+        setEligible(res.employees || []);
+        setCutoffReached(Boolean(res.cutoffReached));
+        setCutoffDate(res.cutoffDate || null);
+      })
+      .catch((err) => {
+        setEligible([]);
+        setCutoffReached(false);
+        toast.error(err.message);
+      });
+  }, [month, canManage, toast]);
 
   const totals = data.totals || {};
   const rows = data.data || [];
@@ -93,6 +105,34 @@ function ManagerPayroll() {
       toast.error(err.message);
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const previewEarnings = async () => {
+    setPreviewLoading(true);
+    try {
+      setPreview(await api.get('/payroll/preview'));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const recalculateAttendance = async (row) => {
+    setPaying(row.id);
+    try {
+      const result = await api.post(`/payroll/${row.id}/recalculate`);
+      toast.success(
+        result.unresolvedAttendanceDays
+          ? `Recalculated; ${result.unresolvedAttendanceDays} attendance day(s) still need review.`
+          : 'Draft payroll recalculated from attendance.'
+      );
+      load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPaying(null);
     }
   };
 
@@ -145,7 +185,12 @@ function ManagerPayroll() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <input id="payroll-month" name="month" aria-label="Payroll month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="input w-auto py-2.5 text-[13px]" />
-          {canManage && <Button variant="primary" icon={Plus} onClick={() => setGenerateOpen(true)}>Generate payroll</Button>}
+          {canManage && (
+            <>
+              <Button variant="secondary" icon={CircleDollarSign} loading={previewLoading} onClick={previewEarnings}>Preview through today</Button>
+              <Button variant="primary" icon={Plus} onClick={() => setGenerateOpen(true)}>Generate payroll</Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -234,24 +279,44 @@ function ManagerPayroll() {
                     <td className="table-cell text-rose-500">{fmtMoney(p.lop_deduction || 0)}</td>
                     <td className="table-cell text-rose-500">−{fmtMoney(p.deductions)}</td>
                     <td className="table-cell"><span className="font-display text-[14px] font-bold text-ink-900">{fmtMoney(p.net_pay)}</span></td>
-                    <td className="table-cell"><Badge status={p.status}>{capitalize(p.status)}</Badge></td>
+                    <td className="table-cell">
+                      <Badge status={p.status}>{capitalize(p.status)}</Badge>
+                      {Number(p.unresolved_attendance_days) > 0 && (
+                        <p className="mt-1 text-[10px] font-semibold text-amber-700">
+                          {p.unresolved_attendance_days} attendance day(s) to review
+                        </p>
+                      )}
+                    </td>
                     <td className="table-cell">
                       <div className="flex items-center justify-end gap-1.5">
                         <button onClick={() => setSlipId(p.id)} className="icon-btn h-8 w-8" title="View payslip"><FileText size={14} /></button>
                         {p.status === 'draft' && canManage && (
                           <>
                           <button
-                            onClick={() => setDraftEdit({ ...p })}
+                            onClick={() => setDraftEdit({
+                              ...p,
+                              hra: p.monthly_hra_snapshot ?? p.hra,
+                              special_allowance: p.monthly_special_allowance_snapshot ?? p.special_allowance,
+                              other_allowance: p.monthly_other_allowance_snapshot ?? p.other_allowance,
+                            })}
                             className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-ink-700 transition hover:bg-slate-200"
-                            title="Edit draft"
+                            title="Edit draft amounts"
                           >
                             <TrendingUp size={14} />
                           </button>
                           <button
-                            onClick={() => approve(p)}
+                            onClick={() => recalculateAttendance(p)}
                             disabled={paying === p.id}
+                            className="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
+                            title="Recalculate from verified attendance"
+                          >
+                            <Sparkles size={14} />
+                          </button>
+                          <button
+                            onClick={() => approve(p)}
+                            disabled={paying === p.id || Number(p.attendance_review_required) > 0 || Number(p.unresolved_attendance_days) > 0}
                             className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700 transition hover:bg-brand-100 disabled:opacity-50"
-                            title="Approve payroll"
+                            title={Number(p.attendance_review_required) > 0 || Number(p.unresolved_attendance_days) > 0 ? 'Resolve missing attendance and recalculate before approval' : 'Approve payroll'}
                           >
                             <BadgeCheck size={14} />
                           </button>
@@ -294,9 +359,9 @@ function ManagerPayroll() {
         {draftEdit && (
           <form onSubmit={saveDraft} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[
-              ['hra', 'HRA'],
-              ['special_allowance', 'Special allowance'],
-              ['other_allowance', 'Other allowance'],
+              ['hra', 'Monthly HRA'],
+              ['special_allowance', 'Monthly special allowance'],
+              ['other_allowance', 'Monthly other allowance'],
               ['bonus', 'Bonus'],
               ['incentives', 'Incentives'],
               ['overtime', 'Overtime pay'],
@@ -304,7 +369,6 @@ function ManagerPayroll() {
               ['esi', 'ESI'],
               ['professional_tax', 'Professional Tax'],
               ['tds', 'TDS'],
-              ['lop_percent', 'LOP percentage'],
               ['loan_deduction', 'Loan / Advance'],
               ['other_deduction', 'Other deduction'],
             ].map(([field, label]) => (
@@ -325,19 +389,60 @@ function ManagerPayroll() {
       </Modal>
 
       <Modal
+        open={Boolean(preview)}
+        onClose={() => setPreview(null)}
+        title="Earnings preview"
+        subtitle="Estimated basic earnings through today; this preview is not a payslip."
+        icon={CircleDollarSign}
+        size="lg"
+      >
+        {preview && (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-brand-50 p-4 text-[12px] text-brand-800">
+              Cutoff: <strong>{preview.cutoffDate}</strong> · {preview.month} · {preview.scheduledWorkingDays} scheduled working days in the full month
+            </div>
+            <div className="max-h-[55vh] space-y-2 overflow-y-auto">
+              {preview.employees.map((employee) => (
+                <div key={employee.employee_id} className="rounded-xl border border-slate-200 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[12px] font-semibold text-ink-800">
+                        {employee.first_name} {employee.last_name} · {employee.employee_code}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {employee.payable_days} payable of {employee.scheduled_working_days} scheduled days
+                      </p>
+                    </div>
+                    <span className="text-[13px] font-bold text-ink-900">{fmtMoney(employee.estimated_basic)}</span>
+                  </div>
+                  {employee.missing_attendance_days > 0 && (
+                    <p className="mt-2 text-[11px] text-amber-700">
+                      {employee.missing_attendance_days} missing attendance day(s): {employee.missing_attendance_dates.join(', ')}
+                    </p>
+                  )}
+                </div>
+              ))}
+              {preview.employees.length === 0 && <p className="py-6 text-center text-[12px] text-slate-500">No eligible employees for this preview.</p>}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
         open={generateOpen}
         onClose={() => setGenerateOpen(false)}
         title="Generate payroll"
         subtitle={`Create payslips for ${monthLabel(month)}`}
         icon={Sparkles}
         size="sm"
-        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} disabled={!cutoffReached} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
       >
         <p className="text-[13px] leading-relaxed text-slate-500">
-          The system will calculate basic pay, allowances and deductions for every eligible employee using their current annual salary. Existing payslips are never overwritten.
+          Draft payroll uses verified attendance and approved leave. Missing attendance is flagged for HR review; affected drafts cannot be approved until attendance is resolved and payroll is recalculated. Existing payslips are never overwritten.
         </p>
         <div className="mt-4 rounded-xl bg-brand-50 p-4">
           <div className="flex items-center justify-between text-[12px]"><span className="text-brand-700">Payroll month</span><span className="font-bold text-brand-800">{monthLabel(month)}</span></div>
+          <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Month-end cutoff</span><span className="font-bold text-brand-800">{cutoffDate || '—'} · {cutoffReached ? 'reached' : 'not reached'}</span></div>
           <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Eligible employees</span><span className="font-bold text-brand-800">{eligible.length}</span></div>
         </div>
         <div className="mt-4 max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">

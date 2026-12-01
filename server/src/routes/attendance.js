@@ -146,16 +146,20 @@ router.post(
       'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?',
       [employeeId, date]
     );
-    if (!rows[0]) throw new ApiError(400, 'You need to check in first.');
+    if (!rows[0] || !rows[0].check_in) throw new ApiError(400, 'You need to check in first.');
     if (rows[0].check_out) throw new ApiError(409, 'You have already checked out today.');
 
     const checkOut = isoTime();
     const workHours = hoursBetween(rows[0].check_in, checkOut);
-    await pool.query('UPDATE hrm_attendance SET check_out = ?, work_hours = ? WHERE id = ?', [
-      checkOut,
-      workHours,
-      rows[0].id,
-    ]);
+    const [result] = await pool.query(
+      'UPDATE hrm_attendance SET check_out = ?, work_hours = ? WHERE id = ? AND check_in IS NOT NULL AND check_out IS NULL',
+      [
+        checkOut,
+        workHours,
+        rows[0].id,
+      ]
+    );
+    if (!result.affectedRows) throw new ApiError(409, 'You have already checked out today.');
     const [updated] = await pool.query(`${SELECT} WHERE a.id = ?`, [rows[0].id]);
     res.json({ record: updated[0], message: `Checked out. ${workHours}h logged today.` });
   })
