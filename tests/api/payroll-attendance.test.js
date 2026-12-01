@@ -59,8 +59,11 @@ const decemberWeekdays = () => {
 
 let today;
 let attendanceRows;
+let publicHolidayDates;
+let holidayRows;
 let insertedPayroll;
 let approvalPayroll;
+let paymentPayroll;
 let approvalsUpdated;
 let draftPayroll;
 let recalculationUpdate;
@@ -75,8 +78,11 @@ beforeAll(async () => {
 beforeEach(() => {
   today = '2026-12-31';
   attendanceRows = decemberWeekdays().map((date) => ({ date, status: 'present' }));
+  publicHolidayDates = [];
+  holidayRows = [];
   insertedPayroll = null;
   approvalPayroll = null;
+  paymentPayroll = null;
   approvalsUpdated = false;
   draftPayroll = null;
   recalculationUpdate = null;
@@ -104,7 +110,31 @@ beforeEach(() => {
     }
     if (query.includes('JOIN employee_resignations er')) return [[], []];
     if (query.includes('MAX(approved_last_working_day)')) return [[], []];
-    if (query.startsWith('SELECT holiday_date FROM hrm_public_holidays')) return [[], []];
+    if (query.startsWith('SELECT holiday_date FROM hrm_public_holidays')) {
+      const [first, last] = params;
+      return [publicHolidayDates
+        .filter((date) => date >= first && date <= last)
+        .map((holiday_date) => ({ holiday_date })), []];
+    }
+    if (query.startsWith('SELECT id, holiday_date, name FROM hrm_public_holidays ORDER BY')) {
+      return [holidayRows, []];
+    }
+    if (query.startsWith('INSERT INTO hrm_public_holidays')) {
+      const [holiday_date, name] = params;
+      if (holidayRows.some((holiday) => holiday.holiday_date === holiday_date)) {
+        throw Object.assign(new Error('Duplicate holiday'), { code: 'ER_DUP_ENTRY' });
+      }
+      const id = holidayRows.reduce((max, holiday) => Math.max(max, holiday.id), 0) + 1;
+      holidayRows.push({ id, holiday_date, name });
+      return [{ insertId: id, affectedRows: 1 }, []];
+    }
+    if (query.startsWith('SELECT id, holiday_date, name FROM hrm_public_holidays WHERE id = ?')) {
+      return [holidayRows.filter((holiday) => holiday.id === Number(params[0])), []];
+    }
+    if (query.startsWith('DELETE FROM hrm_public_holidays WHERE id = ?')) {
+      holidayRows = holidayRows.filter((holiday) => holiday.id !== Number(params[0]));
+      return [{ affectedRows: 1 }, []];
+    }
     if (query.startsWith('SELECT date, status FROM hrm_attendance')) {
       const [employeeId, first, last] = params;
       return [attendanceRows.filter((row) =>
@@ -133,6 +163,9 @@ beforeEach(() => {
     }
     if (query.startsWith('SELECT * FROM hrm_payroll WHERE id = ? AND status = ?')) {
       return [approvalPayroll ? [{ ...approvalPayroll }] : [], []];
+    }
+    if (query.startsWith('SELECT * FROM hrm_payroll WHERE id = ?')) {
+      return [paymentPayroll ? [{ ...paymentPayroll }] : [], []];
     }
     if (query.startsWith("UPDATE hrm_payroll SET status='approved'")) {
       approvalsUpdated = true;
@@ -173,8 +206,9 @@ describe('attendance-based payroll', () => {
     });
   });
 
-  it('does not generate before the selected calendar month-end cutoff', async () => {
+  it('generates a current-month draft through today that can be approved for one day', async () => {
     today = '2026-12-01';
+    attendanceRows = [{ date: '2026-12-01', status: 'present' }];
     const token = await login();
 
     const response = await request(app)
@@ -182,16 +216,19 @@ describe('attendance-based payroll', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ month: '2026-12' });
 
-    expect(response.status).toBe(400);
-    expect(response.body.message).toMatch(/month-end cutoff/);
-    expect(insertedPayroll).toBeNull();
-    expect(connection.beginTransaction).not.toHaveBeenCalled();
+    expect(response.status).toBe(201);
+    expect(insertedPayroll[2]).toBe(887.7);
+    expect(insertedPayroll[23]).toBe(23);
+    expect(insertedPayroll[30]).toBe(1);
+    expect(insertedPayroll[35]).toBe(0);
+    expect(insertedPayroll[36]).toBe(0);
+    expect(connection.commit).toHaveBeenCalledOnce();
   });
 
   it.each([
-    ['all 23 payable days', null, 20417, 0],
-    ['22 payable days with one confirmed absence', 'absent', 19529.3, 0],
-  ])('generates attendance-prorated basic pay for %s', async (_label, finalDayStatus, expectedBasic, expectedLop) => {
+    ['all 23 payable days', null, 20417, 0, 153.13, 20263.87],
+    ['22 payable days with one confirmed absence', 'absent', 19529.3, 612.51, 758.98, 18770.32],
+  ])('generates attendance-prorated basic pay for %s', async (_label, finalDayStatus, expectedBasic, expectedLop, expectedDeductions, expectedNet) => {
     if (finalDayStatus) attendanceRows[attendanceRows.length - 1].status = finalDayStatus;
     const token = await login();
 
@@ -204,6 +241,8 @@ describe('attendance-based payroll', () => {
     expect(response.body.created).toBe(1);
     expect(insertedPayroll[2]).toBe(expectedBasic);
     expect(insertedPayroll[19]).toBe(expectedLop);
+    expect(insertedPayroll[5]).toBe(expectedDeductions);
+    expect(insertedPayroll[6]).toBe(expectedNet);
     expect(insertedPayroll[23]).toBe(23);
     expect(insertedPayroll[30]).toBe(finalDayStatus ? 22 : 23);
     const insertQuery = poolQuery.mock.calls.find(([sql]) =>
@@ -212,7 +251,7 @@ describe('attendance-based payroll', () => {
     expect((String(insertQuery).match(/\?/g) || []).length).toBe(insertedPayroll.length);
   });
 
-  it('flags missing attendance and blocks approval until recalculation resolves it', async () => {
+  it('blocks approval while attendance is unresolved', async () => {
     attendanceRows = attendanceRows.filter((row) => row.date !== '2026-12-01');
     const token = await login();
 
@@ -241,6 +280,125 @@ describe('attendance-based payroll', () => {
     expect(approval.status).toBe(400);
     expect(approval.body.message).toMatch(/Resolve missing attendance/);
     expect(approvalsUpdated).toBe(false);
+  });
+
+  it('recalculates and approves a one-day draft before month-end', async () => {
+    today = '2026-12-01';
+    attendanceRows = [{ date: '2026-12-01', status: 'present' }];
+    draftPayroll = {
+      id: 99,
+      employee_id: employee.id,
+      month: '2026-12',
+      status: 'draft',
+      salary_snapshot: employee.salary,
+      join_date_snapshot: employee.join_date,
+      bonus: 0,
+      incentives: 0,
+      overtime: 0,
+      pf: 0,
+      esi: 0,
+      professional_tax: 0,
+      tds: 0,
+      loan_deduction: 0,
+      other_deduction: 0,
+    };
+    const token = await login();
+
+    const recalculation = await request(app)
+      .post('/api/payroll/99/recalculate')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(recalculation.status).toBe(200);
+    expect(recalculation.body.net).toBe(887.7);
+    expect(recalculation.body.attendanceReviewRequired).toBe(false);
+
+    approvalPayroll = {
+      id: 99,
+      month: '2026-12',
+      status: 'draft',
+      gross_salary: 887.7,
+      net_pay: 887.7,
+      unresolved_attendance_days: 0,
+      attendance_review_required: 1,
+    };
+    const approval = await request(app)
+      .patch('/api/payroll/99/approve')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(approval.status).toBe(200);
+    expect(approvalsUpdated).toBe(true);
+  });
+
+  it('does not approve a draft whose net salary has not been calculated', async () => {
+    today = '2026-12-30';
+    approvalPayroll = {
+      id: 99,
+      month: '2026-12',
+      status: 'draft',
+      gross_salary: 20417,
+      net_pay: null,
+      unresolved_attendance_days: 0,
+      attendance_review_required: 0,
+    };
+    const token = await login();
+
+    const response = await request(app)
+      .patch('/api/payroll/99/approve')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/populate a valid net salary/);
+    expect(approvalsUpdated).toBe(false);
+  });
+
+  it('creates, lists, and deletes public holidays and rejects duplicate dates', async () => {
+    const token = await login();
+
+    const created = await request(app)
+      .post('/api/payroll/holidays')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ holidayDate: '2026-12-25', name: 'Winter Holiday' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      id: 1,
+      holiday_date: '2026-12-25',
+      name: 'Winter Holiday',
+    });
+
+    const duplicate = await request(app)
+      .post('/api/payroll/holidays')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ holidayDate: '2026-12-25', name: 'Duplicate' });
+    expect(duplicate.status).toBe(409);
+
+    const listed = await request(app)
+      .get('/api/payroll/holidays')
+      .set('Authorization', `Bearer ${token}`);
+    expect(listed.body.data).toHaveLength(1);
+
+    const removed = await request(app)
+      .delete('/api/payroll/holidays/1')
+      .set('Authorization', `Bearer ${token}`);
+    expect(removed.status).toBe(200);
+    expect(holidayRows).toHaveLength(0);
+  });
+
+  it('prevents payment before the payroll month has ended', async () => {
+    today = '2026-12-30';
+    paymentPayroll = {
+      id: 99,
+      month: '2026-12',
+      status: 'approved',
+    };
+    const token = await login();
+
+    const response = await request(app)
+      .patch('/api/payroll/99/pay')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ paymentReference: 'test-reference' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/until the selected month has ended/);
   });
 
   it('recalculates a draft while preserving manual earnings and deduction adjustments', async () => {

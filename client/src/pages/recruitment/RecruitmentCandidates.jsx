@@ -216,50 +216,50 @@ export default function RecruitmentCandidates() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
+            <table className="w-full min-w-[1360px] table-fixed">
+              <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
-                  <th>Candidate</th>
-                  <th>Contact</th>
-                  <th>Current role</th>
-                  <th>Experience</th>
-                  <th>Source</th>
-                  <th>Applications</th>
-                  <th>Resume</th>
-                  <th className="text-right">Actions</th>
+                  <th className="table-head w-[250px]">Candidate</th>
+                  <th className="table-head w-[270px]">Contact</th>
+                  <th className="table-head w-[210px]">Current role</th>
+                  <th className="table-head w-[110px]">Experience</th>
+                  <th className="table-head w-[120px]">Source</th>
+                  <th className="table-head w-[130px]">Applications</th>
+                  <th className="table-head w-[150px]">Resume</th>
+                  <th className="table-head w-[160px] text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {rows.map((c) => (
                   <tr key={c.id}>
-                    <td>
-                      <button onClick={() => navigate(`/recruitment/candidates/${c.id}`)} className="flex items-center gap-2.5 text-left">
+                    <td className="table-cell">
+                      <button onClick={() => navigate(`/recruitment/candidates/${c.id}`)} className="flex w-full min-w-0 items-center gap-2.5 text-left">
                         <Avatar name={c.full_name} size="sm" />
-                        <div>
-                          <p className="font-semibold text-ink-800 hover:text-brand-600">{c.full_name}</p>
-                          <p className="mt-0.5 text-[11.5px] text-slate-400">{c.location || 'Location not set'}</p>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-ink-800 hover:text-brand-600">{c.full_name}</p>
+                          <p className="mt-0.5 truncate text-[11.5px] text-slate-400">{c.location || 'Location not set'}</p>
                         </div>
                       </button>
                     </td>
-                    <td>
-                      <p className="flex items-center gap-1.5 text-[12px] text-slate-600"><Mail size={13} className="text-slate-400" />{c.email}</p>
-                      {c.phone && <p className="mt-1 flex items-center gap-1.5 text-[12px] text-slate-500"><Phone size={13} className="text-slate-400" />{c.phone}</p>}
+                    <td className="table-cell">
+                      <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-slate-600"><Mail size={13} className="shrink-0 text-slate-400" /><span className="truncate">{c.email}</span></p>
+                      {c.phone && <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-slate-500"><Phone size={13} className="shrink-0 text-slate-400" /><span className="truncate">{c.phone}</span></p>}
                     </td>
-                    <td>
-                      <p className="text-[12.5px] font-medium text-ink-700">{c.current_designation || '—'}</p>
-                      <p className="text-[11.5px] text-slate-400">{c.current_company || 'No company'}</p>
+                    <td className="table-cell">
+                      <p className="truncate text-[12.5px] font-medium text-ink-700">{c.current_designation || '—'}</p>
+                      <p className="truncate text-[11.5px] text-slate-400">{c.current_company || 'No company'}</p>
                     </td>
-                    <td className="text-slate-600">{Number(c.total_experience) || 0} yrs</td>
-                    <td><Badge tone="slate">{pretty(c.source)}</Badge></td>
-                    <td className="font-semibold text-ink-700">{c.application_count}</td>
-                    <td>
+                    <td className="table-cell text-slate-600">{Number(c.total_experience) || 0} yrs</td>
+                    <td className="table-cell"><Badge tone="slate">{pretty(c.source)}</Badge></td>
+                    <td className="table-cell font-semibold text-ink-700">{c.application_count}</td>
+                    <td className="table-cell">
                       {c.resume_file ? (
                         <Button size="sm" variant="soft" icon={Download} onClick={() => download(c)}>Resume</Button>
                       ) : (
                         <span className="text-[11.5px] text-slate-400">Not uploaded</span>
                       )}
                     </td>
-                    <td>
+                    <td className="table-cell">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button size="icon" variant="ghost" onClick={() => navigate(`/recruitment/candidates/${c.id}`)} title="View profile">
                           <Eye size={15} />

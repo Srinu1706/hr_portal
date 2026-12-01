@@ -176,41 +176,41 @@ export default function RecruitmentOffers() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
+            <table className="w-full min-w-[1300px] table-fixed">
+              <thead className="border-b border-slate-100 bg-slate-50/60">
                 <tr>
-                  <th>Candidate</th>
-                  <th>Offer</th>
-                  <th>Role</th>
-                  <th>Annual salary</th>
-                  <th>Joining</th>
-                  <th>Expiry</th>
-                  <th>Status</th>
-                  <th className="text-right">Actions</th>
+                  <th className="table-head w-[230px]">Candidate</th>
+                  <th className="table-head w-[140px]">Offer</th>
+                  <th className="table-head w-[240px]">Role</th>
+                  <th className="table-head w-[155px]">Annual salary</th>
+                  <th className="table-head w-[125px]">Joining</th>
+                  <th className="table-head w-[110px]">Expiry</th>
+                  <th className="table-head w-[130px]">Status</th>
+                  <th className="table-head w-[170px] text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {rows.map((o) => (
                   <tr key={o.id}>
-                    <td>
-                      <button onClick={() => navigate(`/recruitment/offers/${o.id}`)} className="flex items-center gap-2.5 text-left">
+                    <td className="table-cell">
+                      <button onClick={() => navigate(`/recruitment/offers/${o.id}`)} className="flex w-full min-w-0 items-center gap-2.5 text-left">
                         <Avatar name={o.candidate_name} size="sm" />
-                        <div>
-                          <p className="font-semibold text-ink-800 hover:text-brand-600">{o.candidate_name}</p>
-                          <p className="mt-0.5 text-[11.5px] text-slate-400">{o.candidate_email}</p>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-ink-800 hover:text-brand-600">{o.candidate_name}</p>
+                          <p className="mt-0.5 truncate text-[11.5px] text-slate-400">{o.candidate_email}</p>
                         </div>
                       </button>
                     </td>
-                    <td className="text-[12px] font-medium text-slate-600">{o.offer_number}</td>
-                    <td>
-                      <p className="text-[12.5px] font-medium text-ink-700">{o.job_title}</p>
-                      <p className="mt-0.5 text-[11.5px] text-slate-400">{o.department_name || 'Unassigned'}</p>
+                    <td className="table-cell text-[12px] font-medium text-slate-600"><span className="block truncate">{o.offer_number}</span></td>
+                    <td className="table-cell">
+                      <p className="truncate text-[12.5px] font-medium text-ink-700">{o.job_title}</p>
+                      <p className="mt-0.5 truncate text-[11.5px] text-slate-400">{o.department_name || 'Unassigned'}</p>
                     </td>
-                    <td className="font-semibold text-ink-800">{fmtMoney(o.annual_salary)}</td>
-                    <td className="text-slate-600">{fmtDate(o.joining_date)}</td>
-                    <td className="text-slate-600">{o.expiry_date ? fmtDate(o.expiry_date) : '—'}</td>
-                    <td><Badge tone={OFFER_STATUS_TONE[o.status]}>{pretty(o.status)}</Badge></td>
-                    <td>
+                    <td className="table-cell font-semibold text-ink-800">{fmtMoney(o.annual_salary)}</td>
+                    <td className="table-cell text-slate-600">{fmtDate(o.joining_date)}</td>
+                    <td className="table-cell text-slate-600">{o.expiry_date ? fmtDate(o.expiry_date) : '—'}</td>
+                    <td className="table-cell"><Badge tone={OFFER_STATUS_TONE[o.status]}>{pretty(o.status)}</Badge></td>
+                    <td className="table-cell">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button size="icon" variant="ghost" onClick={() => navigate(`/recruitment/offers/${o.id}`)} title="View offer">
                           <Eye size={15} />

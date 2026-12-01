@@ -104,6 +104,24 @@ async function tokenFor(role) {
 }
 
 describe('user management role authorization', () => {
+  it('keeps HR user administration separate from role permission management', async () => {
+    const token = await tokenFor('hr');
+
+    const response = await request(app)
+      .get('/api/access')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(403);
+    expect(DEFAULT_ROLE_PERMISSIONS.hr).toContain('users.manage');
+    expect(DEFAULT_ROLE_PERMISSIONS.hr).not.toContain('roles.manage');
+  });
+
+  it('keeps Administration document access view-and-verify only by default', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).toContain('documents.view');
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).toContain('documents.verify');
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).not.toContain('documents.manage');
+  });
+
   it('blocks HR from promoting their own account to super_admin', async () => {
     const token = await tokenFor('hr');
 

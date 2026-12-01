@@ -166,6 +166,46 @@ async function mockApi(page, role, { onEmployeeCreate } = {}) {
         },
       });
     }
+    if (url.pathname === '/api/departments') {
+      return route.fulfill({
+        json: {
+          data: [{
+            id: 1,
+            name: 'Customer Success',
+            description: 'Onboarding and long-term customer happiness.',
+            color: 'indigo',
+            head_id: 1005,
+            head_name: 'Zoe Nguyen',
+            head_color: 'violet',
+            employee_count: 2,
+            avg_salary: 120000,
+          }],
+        },
+      });
+    }
+    if (url.pathname === '/api/departments/1') {
+      return route.fulfill({
+        json: {
+          department: {
+            id: 1,
+            name: 'Customer Success',
+            description: 'Onboarding and long-term customer happiness.',
+            color: 'indigo',
+            head_id: 1005,
+            head_name: 'Zoe Nguyen',
+          },
+          members: [{
+            id: 1005,
+            first_name: 'Zoe',
+            last_name: 'Nguyen',
+            designation: 'Customer Success Lead',
+            email: 'zoe@example.test',
+            status: 'active',
+            avatar_color: 'violet',
+          }],
+        },
+      });
+    }
     if (route.request().method() === 'GET') {
       return route.fulfill({
         json: {
@@ -183,6 +223,33 @@ async function mockApi(page, role, { onEmployeeCreate } = {}) {
       });
     }
     return route.fulfill({ status: 201, json: { id: 9001, message: 'Test fixture saved.' } });
+  });
+}
+
+for (const [role, canManage] of [['administration', true], ['ceo', false], ['hr', false]]) {
+  test(`${roleNames[role]} sees department actions only with manage permission`, async ({ page }) => {
+    await mockApi(page, role);
+    await signIn(page, role);
+    await page.goto('/departments');
+
+    const main = page.getByRole('main');
+    const addButton = main.getByRole('button', { name: 'Add department', exact: true });
+    if (canManage) {
+      await expect(addButton).toBeVisible();
+    } else {
+      await expect(addButton).toHaveCount(0);
+    }
+
+    await main.getByRole('button', { name: 'View team' }).click();
+    await expect(page.getByRole('heading', { name: 'Customer Success' }).last()).toBeVisible();
+    const editButton = page.getByRole('button', { name: 'Edit department', exact: true });
+    if (canManage) {
+      await expect(editButton).toBeVisible();
+      await editButton.click();
+      await expect(page.getByRole('heading', { name: 'Edit department', exact: true })).toBeVisible();
+    } else {
+      await expect(editButton).toHaveCount(0);
+    }
   });
 }
 

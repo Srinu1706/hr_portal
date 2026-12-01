@@ -194,31 +194,37 @@ export default function AccessControl() {
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-500">System</p>
           <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-ink-900">Access control</h1>
-          <p className="mt-1 text-[13px] text-slate-500">Manage accounts, assign roles and fine-tune module permissions.</p>
+          <p className="mt-1 text-[13px] text-slate-500">
+            {canManageRoles
+              ? 'Manage accounts, assign roles and fine-tune module permissions.'
+              : 'Provision employee accounts and manage employee logins.'}
+          </p>
         </div>
         <Button variant="primary" icon={UserPlus} onClick={() => { setForm(emptyUser); setFormOpen(true); }}>Add user</Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {roles.map((r) => {
-          const count = users.filter((u) => u.role === r.key).length;
-          return (
-            <Card key={r.key} className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className={clsx('grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-white', (TONE[ROLE_TONE[r.key]] || TONE.indigo).grad)}>
-                  <ShieldCheck size={16} />
+      {canManageRoles && (
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          {roles.map((r) => {
+            const count = users.filter((u) => u.role === r.key).length;
+            return (
+              <Card key={r.key} className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className={clsx('grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br text-white', (TONE[ROLE_TONE[r.key]] || TONE.indigo).grad)}>
+                    <ShieldCheck size={16} />
+                  </div>
+                  <Badge tone={ROLE_TONE[r.key]} dot={false}>{count} user{count === 1 ? '' : 's'}</Badge>
                 </div>
-                <Badge tone={ROLE_TONE[r.key]} dot={false}>{count} user{count === 1 ? '' : 's'}</Badge>
-              </div>
-              <p className="mt-3 text-[13px] font-bold text-ink-900">{r.label}</p>
-              <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{r.description}</p>
-              <p className="mt-2 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
-                {(matrix[r.key] || []).length} permissions
-              </p>
-            </Card>
-          );
-        })}
-      </div>
+                <p className="mt-3 text-[13px] font-bold text-ink-900">{r.label}</p>
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{r.description}</p>
+                <p className="mt-2 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                  {(matrix[r.key] || []).length} permissions
+                </p>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       <Card className="p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -282,17 +288,21 @@ export default function AccessControl() {
                         )}
                       </td>
                       <td className="table-cell">
-                        <Select
-                          id={`user-role-${u.id}`}
-                          name={`user-role-${u.id}`}
-                          aria-label={`Role for ${u.name}`}
-                          value={u.role}
-                          onChange={(e) => patchUser(u, { role: e.target.value })}
-                          disabled={u.id === me?.id}
-                          className="w-auto min-w-[140px] py-1.5 text-[12px]"
-                        >
-                          {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                        </Select>
+                        {canManageRoles ? (
+                          <Select
+                            id={`user-role-${u.id}`}
+                            name={`user-role-${u.id}`}
+                            aria-label={`Role for ${u.name}`}
+                            value={u.role}
+                            onChange={(e) => patchUser(u, { role: e.target.value })}
+                            disabled={u.id === me?.id}
+                            className="w-auto min-w-[140px] py-1.5 text-[12px]"
+                          >
+                            {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                          </Select>
+                        ) : (
+                          <span className="text-[12px] font-medium text-ink-700">{u.role_label}</span>
+                        )}
                       </td>
                       <td className="table-cell">
                         <Badge status={u.is_active ? 'active' : 'inactive'} dot>{u.is_active ? 'Active' : 'Inactive'}</Badge>
@@ -304,18 +314,23 @@ export default function AccessControl() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => patchUser(u, { is_active: !u.is_active })}
-                            disabled={u.id === me?.id}
+                            disabled={u.id === me?.id || (!canManageRoles && u.role !== 'employee')}
                             className="icon-btn h-8 w-8 disabled:opacity-40"
                             title={u.is_active ? 'Deactivate account' : 'Activate account'}
                           >
                             <RotateCcw size={14} />
                           </button>
-                          <button onClick={() => { setResetFor(u); setNewPassword(''); }} className="icon-btn h-8 w-8" title="Reset password">
+                          <button
+                            onClick={() => { setResetFor(u); setNewPassword(''); }}
+                            disabled={!canManageRoles && u.role !== 'employee'}
+                            className="icon-btn h-8 w-8 disabled:opacity-40"
+                            title="Reset password"
+                          >
                             <KeyRound size={14} />
                           </button>
                           <button
                             onClick={() => setDeleting(u)}
-                            disabled={u.id === me?.id}
+                            disabled={u.id === me?.id || (!canManageRoles && u.role !== 'employee')}
                             className="icon-btn h-8 w-8 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
                             title="Delete account"
                           >

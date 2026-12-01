@@ -221,7 +221,6 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'reports.view',
     'recruitment.view',
     'documents.view',
-    'documents.manage',
     'documents.verify',
     'documents.reports',
     'documents.self',

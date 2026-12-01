@@ -13,7 +13,12 @@ const decemberWeekdays = () => {
   return dates;
 };
 
-const attendanceSummary = ({ cutoff = '2026-12-31', attendanceRows = [], leaveRows = [] } = {}) =>
+const attendanceSummary = ({
+  cutoff = '2026-12-31',
+  attendanceRows = [],
+  leaveRows = [],
+  holidays = new Set(),
+} = {}) =>
   assessAttendanceForPeriod({
     employee: { salary: 245004, join_date: '2026-01-01' },
     first: '2026-12-01',
@@ -21,6 +26,7 @@ const attendanceSummary = ({ cutoff = '2026-12-31', attendanceRows = [], leaveRo
     cutoff,
     attendanceRows,
     leaveRows,
+    holidays,
   });
 
 describe('payroll calculations', () => {
@@ -35,15 +41,14 @@ describe('payroll calculations', () => {
     expect(result.net).toBe(20000);
   });
 
-  it('calculates LOP as 3 percent of gross for each LOP day', () => {
+  it('applies a one-time 3 percent monthly-salary penalty when LOP exists', () => {
     const result = calculatePayroll({
       annualSalary: 240000,
       lopDays: 2,
-      lopPercent: 3,
     });
     expect(result.gross).toBe(20000);
-    expect(result.lop).toBe(1200);
-    expect(result.net).toBe(18800);
+    expect(result.lop).toBe(600);
+    expect(result.net).toBe(19400);
   });
 
   it('prorates salary for joining or leaving mid-month', () => {
@@ -81,7 +86,7 @@ describe('payroll calculations', () => {
     expect(result.basic).toBe(887.7);
   });
 
-  it('pays full basic for 23 payable days and reduces it proportionally for 22 without LOP deduction', () => {
+  it('prorates one unpaid weekday and applies the one-time absence penalty', () => {
     const dates = decemberWeekdays();
     expect(dates).toHaveLength(23);
     const fullMonth = attendanceSummary({
@@ -97,19 +102,47 @@ describe('payroll calculations', () => {
       annualSalary: 245004,
       prorationFactor: fullMonth.earningsRatio,
       lopDays: fullMonth.lopDays,
-      lopPercent: 0,
     });
     const proratedPay = calculatePayroll({
       annualSalary: 245004,
       prorationFactor: oneUnpaidDay.earningsRatio,
       lopDays: oneUnpaidDay.lopDays,
-      lopPercent: 0,
     });
 
     expect(fullPay.basic).toBe(20417);
     expect(proratedPay.basic).toBe(19529.3);
-    expect(proratedPay.lop).toBe(0);
-    expect(proratedPay.net).toBe(19529.3);
+    expect(proratedPay.lop).toBe(612.51);
+    expect(proratedPay.net).toBe(18916.79);
+  });
+
+  it('counts weekday public holidays as paid and excludes them from attendance review', () => {
+    const summary = attendanceSummary({
+      cutoff: '2026-12-01',
+      holidays: new Set(['2026-12-01']),
+    });
+
+    expect(summary.publicHolidayDays).toBe(1);
+    expect(summary.payableDays).toBe(1);
+    expect(summary.unresolvedDates).not.toContain('2026-12-01');
+  });
+
+  it('limits approved paid leave to two scheduled workdays per month', () => {
+    const dates = decemberWeekdays().slice(0, 3);
+    const summary = attendanceSummary({
+      cutoff: dates[2],
+      leaveRows: dates.map((date) => ({
+        type: 'annual',
+        start_date: date,
+        end_date: date,
+        status: 'approved',
+      })),
+    });
+
+    expect(summary.paidLeaveDays).toBe(2);
+    expect(summary.payableDays).toBe(2);
+    expect(summary.lopDays).toBe(1);
+    expect(summary.lopLeaveDays).toBe(1);
+    expect(summary.unresolvedDates).toHaveLength(0);
   });
 
   it('counts approved paid leave once, counts a half-day as half payable, and flags missing attendance', () => {
@@ -163,8 +196,8 @@ describe('payroll calculations', () => {
     expect(() => calculatePayroll({ annualSalary: -1000 })).not.toThrow();
     expect(() => calculatePayroll({
       annualSalary: 12000,
-      lopDays: 100,
-      lopPercent: 100,
+      lopDays: 1,
+      otherDeduction: 1000,
     })).toThrow();
   });
 });

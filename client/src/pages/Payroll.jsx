@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import {
   BadgeCheck,
   Banknote,
+  CalendarDays,
   Check,
   CircleDollarSign,
   Clock3,
@@ -10,6 +11,7 @@ import {
   Plus,
   Receipt,
   Sparkles,
+  Trash2,
   TrendingUp,
   Users,
   Wallet,
@@ -57,6 +59,7 @@ function ManagerPayroll() {
   const [draftEdit, setDraftEdit] = useState(null);
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [holidayOpen, setHolidayOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +81,7 @@ function ManagerPayroll() {
     api.get(`/payroll/eligible?month=${month}`)
       .then((res) => {
         setEligible(res.employees || []);
+        setSelectedEmployeeIds((res.employees || []).map((employee) => employee.id));
         setCutoffReached(Boolean(res.cutoffReached));
         setCutoffDate(res.cutoffDate || null);
       })
@@ -92,6 +96,10 @@ function ManagerPayroll() {
   const rows = data.data || [];
 
   const generate = async () => {
+    if (eligible.length && !selectedEmployeeIds.length) {
+      toast.error('Select at least one eligible employee.');
+      return;
+    }
     setGenerating(true);
     try {
       const res = await api.post('/payroll/generate', {
@@ -188,6 +196,7 @@ function ManagerPayroll() {
           {canManage && (
             <>
               <Button variant="secondary" icon={CircleDollarSign} loading={previewLoading} onClick={previewEarnings}>Preview through today</Button>
+              <Button variant="secondary" icon={CalendarDays} onClick={() => setHolidayOpen(true)}>Public holidays</Button>
               <Button variant="primary" icon={Plus} onClick={() => setGenerateOpen(true)}>Generate payroll</Button>
             </>
           )}
@@ -314,9 +323,9 @@ function ManagerPayroll() {
                           </button>
                           <button
                             onClick={() => approve(p)}
-                            disabled={paying === p.id || Number(p.attendance_review_required) > 0 || Number(p.unresolved_attendance_days) > 0}
+                            disabled={paying === p.id || Number(p.unresolved_attendance_days) > 0}
                             className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700 transition hover:bg-brand-100 disabled:opacity-50"
-                            title={Number(p.attendance_review_required) > 0 || Number(p.unresolved_attendance_days) > 0 ? 'Resolve missing attendance and recalculate before approval' : 'Approve payroll'}
+                            title={Number(p.unresolved_attendance_days) > 0 ? 'Resolve missing attendance and recalculate before approval' : 'Approve payroll'}
                           >
                             <BadgeCheck size={14} />
                           </button>
@@ -410,7 +419,9 @@ function ManagerPayroll() {
                         {employee.first_name} {employee.last_name} · {employee.employee_code}
                       </p>
                       <p className="mt-1 text-[11px] text-slate-500">
-                        {employee.payable_days} payable of {employee.scheduled_working_days} scheduled days
+                        {employee.payable_days} payable of {employee.scheduled_working_days} weekdays
+                        {employee.public_holiday_days ? ` · ${employee.public_holiday_days} public holiday(s)` : ''}
+                        {employee.paid_leave_days ? ` · ${employee.paid_leave_days} paid leave day(s)` : ''}
                       </p>
                     </div>
                     <span className="text-[13px] font-bold text-ink-900">{fmtMoney(employee.estimated_basic)}</span>
@@ -435,14 +446,14 @@ function ManagerPayroll() {
         subtitle={`Create payslips for ${monthLabel(month)}`}
         icon={Sparkles}
         size="sm"
-        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} disabled={!cutoffReached} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} disabled={!cutoffReached || (eligible.length > 0 && !selectedEmployeeIds.length)} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
       >
         <p className="text-[13px] leading-relaxed text-slate-500">
-          Draft payroll uses verified attendance and approved leave. Missing attendance is flagged for HR review; affected drafts cannot be approved until attendance is resolved and payroll is recalculated. Existing payslips are never overwritten.
+          This creates a draft through the calculation date below. Future weekdays are not treated as absences. Salary is prorated by payable weekdays; public holidays and up to two approved paid-leave days count as paid. Any confirmed uncovered absence adds a one-time 3% monthly-salary deduction. You can approve once attendance through this date is resolved; payment is recorded after month-end.
         </p>
         <div className="mt-4 rounded-xl bg-brand-50 p-4">
           <div className="flex items-center justify-between text-[12px]"><span className="text-brand-700">Payroll month</span><span className="font-bold text-brand-800">{monthLabel(month)}</span></div>
-          <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Month-end cutoff</span><span className="font-bold text-brand-800">{cutoffDate || '—'} · {cutoffReached ? 'reached' : 'not reached'}</span></div>
+          <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Calculated through</span><span className="font-bold text-brand-800">{cutoffDate || '—'} · {cutoffReached ? 'available' : 'future month'}</span></div>
           <div className="mt-2 flex items-center justify-between text-[12px]"><span className="text-brand-700">Eligible employees</span><span className="font-bold text-brand-800">{eligible.length}</span></div>
         </div>
         <div className="mt-4 max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
@@ -471,8 +482,135 @@ function ManagerPayroll() {
         </div>
       </Modal>
 
+      <PublicHolidayManager open={holidayOpen} onClose={() => setHolidayOpen(false)} />
       {slipId && <PayslipModal id={slipId} onClose={() => setSlipId(null)} />}
     </div>
+  );
+}
+
+function PublicHolidayManager({ open, onClose }) {
+  const toast = useToast();
+  const [holidays, setHolidays] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [holidayDate, setHolidayDate] = useState('');
+  const [name, setName] = useState('');
+
+  const loadHolidays = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.get('/payroll/holidays');
+      setHolidays(response.data || []);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (open) loadHolidays();
+  }, [open, loadHolidays]);
+
+  const addHoliday = async (event) => {
+    event.preventDefault();
+    if (!holidayDate || !name.trim()) {
+      toast.error('Enter a holiday date and name.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post('/payroll/holidays', { holidayDate, name: name.trim() });
+      toast.success('Public holiday added.');
+      setHolidayDate('');
+      setName('');
+      await loadHolidays();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeHoliday = async (holiday) => {
+    const date = String(holiday.holiday_date).slice(0, 10);
+    if (!window.confirm(`Remove ${holiday.name} (${date}) from the holiday calendar?`)) return;
+    try {
+      await api.del(`/payroll/holidays/${holiday.id}`);
+      toast.success('Public holiday removed.');
+      await loadHolidays();
+    } catch (error) {
+      toast.error(error.message);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Public holidays"
+      subtitle="Weekday holidays are paid and included in the monthly divisor."
+      icon={CalendarDays}
+      size="md"
+      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}
+    >
+      <form onSubmit={addHoliday} className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1.5fr_auto] sm:items-end">
+        <label className="text-[11.5px] font-semibold text-slate-600">
+          Holiday date
+          <input
+            type="date"
+            value={holidayDate}
+            onChange={(event) => setHolidayDate(event.target.value)}
+            className="input mt-1"
+            required
+          />
+        </label>
+        <label className="text-[11.5px] font-semibold text-slate-600">
+          Holiday name
+          <input
+            type="text"
+            maxLength={120}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="input mt-1"
+            placeholder="Public holiday"
+            required
+          />
+        </label>
+        <Button type="submit" variant="primary" loading={saving}>Add holiday</Button>
+      </form>
+
+      <div className="mt-5 max-h-72 space-y-2 overflow-y-auto">
+        {loading ? (
+          <LoadingBlock label="Loading holidays…" />
+        ) : holidays.length ? (
+          holidays.map((holiday) => (
+            <div key={holiday.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink-800">{holiday.name}</p>
+                <p className="text-[11px] text-slate-500">{String(holiday.holiday_date).slice(0, 10)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeHoliday(holiday)}
+                className="icon-btn h-8 w-8 hover:bg-rose-50 hover:text-rose-600"
+                title={`Remove ${holiday.name}`}
+                aria-label={`Remove ${holiday.name}`}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))
+        ) : (
+          <p className="rounded-xl bg-slate-50 p-4 text-center text-[12px] text-slate-500">
+            No public holidays have been added.
+          </p>
+        )}
+      </div>
+      <p className="mt-3 text-[10.5px] leading-relaxed text-slate-400">
+        Holiday changes affect draft payroll when recalculated. Approved and paid payslips are not changed.
+      </p>
+    </Modal>
   );
 }
 
@@ -697,7 +835,7 @@ function PayslipModal({ id, onClose }) {
                 ['ESI', slip.esi],
                 ['Professional Tax', slip.professional_tax],
                 ['TDS', slip.tds],
-                [`LOP (${slip.lop_percent ?? 3}% × ${slip.lop_days ?? 0} days)`, slip.lop_deduction],
+                [`LOP (${slip.lop_days ? `${slip.lop_percent ?? 3}% one-time penalty` : 'no absence penalty'})`, slip.lop_deduction],
                 ['Loan / Advance', slip.loan_deduction],
                 ['Other deductions', slip.other_deduction],
               ].map(([label, value]) => (
@@ -719,6 +857,9 @@ function PayslipModal({ id, onClose }) {
               <span>Payment: <strong className="capitalize text-slate-600">{slip.status}</strong></span>
               <span>Reference: <strong className="text-slate-600">{slip.payment_reference || '—'}</strong></span>
             </div>
+            <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-400">
+              Basic pay = monthly salary ÷ weekdays in month × payable days. Weekday public holidays and up to two approved paid-leave days count as payable. An uncovered absence incurs a one-time 3% monthly-salary deduction.
+            </p>
             <p className="mt-4 text-center text-[9.5px] text-slate-400">This is a system-generated payslip from Kodewar Technologies HR. No signature required.</p>
           </div>
         </div>

@@ -469,7 +469,11 @@ function Notifications() {
         aria-label={`Notifications, ${unreadCount} unread`}
       >
         <Bell size={18} />
-        {unreadCount > 0 && <span className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-rose-500 px-1 text-[9px] font-bold leading-4 text-white ring-2 ring-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+        {unreadCount > 0 && (
+          <span className="absolute right-1.5 top-1.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-rose-500 px-0.5 text-[8px] font-bold leading-none text-white ring-1 ring-white">
+            {unreadCount > 99 ? '99+' : unreadCount}
+          </span>
+        )}
       </button>
 
       {open && (

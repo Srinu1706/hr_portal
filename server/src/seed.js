@@ -432,7 +432,7 @@ async function seed() {
     }
 
     console.log('→ Generating payroll…');
-    for (let m = 0; m < 4; m++) {
+    for (let m = 1; m < 4; m++) {
       const d = new Date(today.getFullYear(), today.getMonth() - m, 1);
       const month = monthKey(d);
       for (const emp of employeeRows) {

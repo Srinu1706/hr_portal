@@ -119,7 +119,7 @@ export default function App() {
                 <Route path="employees" element={<Protected permission="employees.view"><Employees /></Protected>} />
                 <Route path="departments" element={<Protected permission="departments.view"><Departments /></Protected>} />
                 <Route path="reports" element={<Protected permission="reports.view"><Reports /></Protected>} />
-                <Route path="access" element={<Protected permission="roles.manage"><AccessControl /></Protected>} />
+                <Route path="access" element={<Protected permission={['roles.manage', 'users.manage']}><AccessControl /></Protected>} />
                 <Route path="audit" element={<Protected permission="audit.view"><AuditLog /></Protected>} />
                 <Route path="settings" element={<Protected permission="settings.self"><Settings /></Protected>} />
                 <Route path="notifications" element={<Protected permission="dashboard.view"><Notifications /></Protected>} />

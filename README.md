@@ -103,7 +103,9 @@ The same permission system drives both the **sidebar navigation** and the **API 
 
 **Payroll**
 - **Manager view:** month picker, total payroll/gross/paid/pending/deductions, status filter, payslip table, printable payslip modal, payroll generation, and mark-as-paid.
-- Generation creates a payslip for every eligible employee: basic = annual salary ÷ 12, allowances = 12%, deductions = 8%. Existing rows are skipped, so re-running a month is safe.
+- Payroll is attendance-prorated: monthly salary ÷ weekdays in the selected month × payable days. Saturdays and Sundays are excluded; weekday public holidays and up to two approved paid-leave days per month count as paid. Half-days count as 0.5; present, late, and remote attendance count as paid.
+- Each confirmed uncovered absence also incurs one 3% deduction of monthly salary. HR can generate a draft through today at any point in the current month and approve it once attendance through that date is resolved. Payment is recorded after month-end. An approved partial-month payslip is final and does not include future attendance.
+- Payroll managers maintain the public-holiday calendar from Payroll. Existing payslips are skipped when generating again, so a month can be safely retried.
 - **Employee view:** personal payslip with breakdown, payment status, and print.
 
 **Executive reports**
@@ -408,7 +410,7 @@ The same permission system drives both the **sidebar navigation** and the **API 
 | **Access control** | ✅ | — | — | Users only* | — |
 | **Audit log** | ✅ | — | — | — | — |
 
-\* By default HR holds `users.manage` but not `roles.manage`. The sidebar shows **Access control** for either permission, while the page route itself requires `roles.manage`. In practice HR sees the menu item but is redirected away; user administration becomes available once `roles.manage` is granted to HR.
+\* By default HR holds `users.manage` but not `roles.manage`. HR can open **Access control** to provision and manage employee logins; role assignment and permission editing remain restricted to roles with `roles.manage`.
 
 ---
 
@@ -490,7 +492,7 @@ The demo accounts below are created by `npm run seed` and are for **local develo
 
 `hr@aurorahr.com` · `hr123456`
 
-**Sees:** Workspace (all), Recruitment (all), Lifecycle (all), Expenses (dashboard, my expenses, all claims, approvals, reports), Performance (all), Insights, System (Access control menu), Account.
+**Sees:** Workspace (all), Recruitment (all), Lifecycle (all), Expenses (dashboard, my expenses, all claims, approvals, reports), Performance (all), Insights, System (user Access control), Account.
 
 **Can do**
 - Add, edit, and delete employees, including creating an employee workspace login.
@@ -509,7 +511,7 @@ The demo accounts below are created by `npm run seed` and are for **local develo
 **Cannot do (by default)**
 - Record expense reimbursements.
 - Manage expense categories or policy.
-- Edit roles and permissions, or open Access Control (menu appears, but the page requires `roles.manage`).
+- Edit roles and permissions, or manage accounts outside employee users.
 - View the audit log.
 - Edit the Super Admin role.
 
@@ -649,9 +651,10 @@ stateDiagram-v2
 1. Employee clocks in; the system marks **late** after 09:15.
 2. Employee clocks out; hours are calculated with a lunch deduction over six hours.
 3. HR can correct or mark records manually.
-4. HR selects a payroll month and generates payslips for eligible employees.
-5. HR marks individual payslips **paid**.
-6. Employees see the payslip and can print it.
+4. Payroll managers maintain public holidays; weekday holidays count as paid.
+5. HR selects a payroll month and can generate draft payslips through today, based on attendance, approved paid leave, and the full-month weekday divisor.
+6. HR can approve a draft once attendance through its calculation date is resolved; payment is recorded after month-end.
+7. Employees see the published payslip and can print it.
 
 ### 6.7 Goal and review cycle
 
@@ -746,6 +749,7 @@ npm run migrate:notifications  # notification table
 npm run migrate:documents      # document management tables, categories, settings
 npm run migrate:announcements  # announcement tables + announcement permissions
 npm run migrate:helpdesk       # helpdesk tables, categories + helpdesk permissions
+npm run migrate:payroll        # holiday calendar + payroll attendance fields
 ```
 
 If the application database account lacks `CREATE`/`REFERENCES` privileges, run the generated additive script in your database console instead:
@@ -835,7 +839,7 @@ All endpoints are prefixed with `/api` and require `Authorization: Bearer <token
 | Departments | `/departments` | list, detail, create, update, delete |
 | Attendance | `/attendance` | records, today, check-in, check-out, mark |
 | Leaves | `/leaves` | list, apply, approve/reject, cancel |
-| Payroll | `/payroll` | list, payslip, generate, mark paid |
+| Payroll | `/payroll` | list, payslip, eligibility, attendance preview, generate/recalculate/approve/pay, public holidays |
 | Notifications | `/notifications` | feed, unread count, read, read-all |
 | Users / Access | `/users`, `/access` | users, roles, permission matrix |
 | Audit | `/audit` | filtered audit trail |
