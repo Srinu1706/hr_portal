@@ -60,6 +60,7 @@ function ManagerPayroll() {
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [holidayOpen, setHolidayOpen] = useState(false);
+  const [readinessLoading, setReadinessLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -78,25 +79,32 @@ function ManagerPayroll() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!canManage) return;
+    setReadinessLoading(true);
     api.get(`/payroll/eligible?month=${month}`)
       .then((res) => {
         setEligible(res.employees || []);
         setSelectedEmployeeIds((res.employees || []).map((employee) => employee.id));
         setCutoffReached(Boolean(res.cutoffReached));
         setCutoffDate(res.cutoffDate || null);
+        setReadinessLoading(false);
       })
       .catch((err) => {
         setEligible([]);
         setCutoffReached(false);
+        setReadinessLoading(false);
         toast.error(err.message);
       });
   }, [month, canManage, toast]);
 
   const totals = data.totals || {};
   const rows = data.data || [];
+  const canGeneratePayroll = month <= currentMonth();
+  const generationDisabledReason = canGeneratePayroll
+    ? undefined
+    : 'Payroll can only be generated for the current or a previous month.';
 
   const generate = async () => {
-    if (eligible.length && !selectedEmployeeIds.length) {
+    if (!readinessLoading && eligible.length && !selectedEmployeeIds.length) {
       toast.error('Select at least one eligible employee.');
       return;
     }
@@ -104,7 +112,7 @@ function ManagerPayroll() {
     try {
       const res = await api.post('/payroll/generate', {
         month,
-        employeeIds: selectedEmployeeIds,
+        employeeIds: readinessLoading ? [] : selectedEmployeeIds,
       });
       toast.success(res.message);
       setGenerateOpen(false);
@@ -197,12 +205,11 @@ function ManagerPayroll() {
             <>
               <Button variant="secondary" icon={CircleDollarSign} loading={previewLoading} onClick={previewEarnings}>Preview through today</Button>
               <Button variant="secondary" icon={CalendarDays} onClick={() => setHolidayOpen(true)}>Public holidays</Button>
-              <Button variant="primary" icon={Plus} onClick={() => setGenerateOpen(true)}>Generate payroll</Button>
+              <Button variant="primary" icon={Plus} disabled={!canGeneratePayroll} title={generationDisabledReason} onClick={() => setGenerateOpen(true)}>Generate payroll</Button>
             </>
           )}
         </div>
       </div>
-
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label="Total payroll" value={fmtMoney(totals.net, true)} sub={`${monthLabel(month)} · net`} icon={Wallet} tone="indigo" />
         <StatCard label="Gross pay" value={fmtMoney(totals.gross, true)} sub={`${totals.count || 0} employees`} icon={Banknote} tone="emerald" />
@@ -248,7 +255,7 @@ function ManagerPayroll() {
             icon={Wallet}
             title="No payroll for this month"
             description={`Payroll hasn’t been generated for ${monthLabel(month)} yet. Create it in one click based on current salaries.`}
-            action={canManage ? <Button variant="primary" icon={Sparkles} onClick={() => setGenerateOpen(true)}>Generate payroll</Button> : undefined}
+            action={canManage ? <Button variant="primary" icon={Sparkles} disabled={!canGeneratePayroll} title={generationDisabledReason} onClick={() => setGenerateOpen(true)}>Generate payroll</Button> : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -446,10 +453,10 @@ function ManagerPayroll() {
         subtitle={`Create payslips for ${monthLabel(month)}`}
         icon={Sparkles}
         size="sm"
-        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} disabled={!cutoffReached || (eligible.length > 0 && !selectedEmployeeIds.length)} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button><Button variant="primary" loading={generating} disabled={!canGeneratePayroll} title={generationDisabledReason} onClick={generate} icon={Sparkles}>Generate payslips</Button></>}
       >
         <p className="text-[13px] leading-relaxed text-slate-500">
-          This creates a draft through the calculation date below. Future weekdays are not treated as absences. Salary is prorated by payable weekdays; public holidays and up to two approved paid-leave days count as paid. Any confirmed uncovered absence adds a one-time 3% monthly-salary deduction. You can approve once attendance through this date is resolved; payment is recorded after month-end.
+          This creates a draft for the selected month using the current salary. Unrecorded attendance dates are provisionally treated as paid and flagged for review; confirmed absences and unpaid leave reduce pay. Recalculate and resolve attendance and pending leave before approval after month-end. Payment is also available only after month-end.
         </p>
         <div className="mt-4 rounded-xl bg-brand-50 p-4">
           <div className="flex items-center justify-between text-[12px]"><span className="text-brand-700">Payroll month</span><span className="font-bold text-brand-800">{monthLabel(month)}</span></div>
@@ -835,7 +842,7 @@ function PayslipModal({ id, onClose }) {
                 ['ESI', slip.esi],
                 ['Professional Tax', slip.professional_tax],
                 ['TDS', slip.tds],
-                [`LOP (${slip.lop_days ? `${slip.lop_percent ?? 3}% one-time penalty` : 'no absence penalty'})`, slip.lop_deduction],
+                [`LOP (${slip.lop_days ? 'prorated through unpaid days' : 'no LOP'})`, slip.lop_deduction],
                 ['Loan / Advance', slip.loan_deduction],
                 ['Other deductions', slip.other_deduction],
               ].map(([label, value]) => (
@@ -858,7 +865,7 @@ function PayslipModal({ id, onClose }) {
               <span>Reference: <strong className="text-slate-600">{slip.payment_reference || '—'}</strong></span>
             </div>
             <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-400">
-              Basic pay = monthly salary ÷ weekdays in month × payable days. Weekday public holidays and up to two approved paid-leave days count as payable. An uncovered absence incurs a one-time 3% monthly-salary deduction.
+              Basic pay = monthly salary ÷ weekdays in month × payable days. Weekday public holidays and approved sick/annual/personal/maternity leave count as payable. Unpaid leave and confirmed absences reduce the payable-day ratio.
             </p>
             <p className="mt-4 text-center text-[9.5px] text-slate-400">This is a system-generated payslip from Kodewar Technologies HR. No signature required.</p>
           </div>

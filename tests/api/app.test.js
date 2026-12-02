@@ -817,13 +817,13 @@ describe('critical module query and validation contracts', () => {
 
     poolQuery.mockClear();
     const payroll = await request(app)
-      .get('/api/payroll?month=2026-03&employeeId=1005&departmentId=2&status=pending')
+      .get('/api/payroll?month=2026-03&employeeId=1005&departmentId=2&status=draft')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(payroll.status).toBe(200);
     expect(payroll.body).toMatchObject({ month: '2026-03', totals: { count: 0 } });
     expect(poolQuery.mock.calls.some(([sql, params]) =>
       String(sql).includes('FROM hrm_payroll') &&
-      params.join(',') === '2026-03,1005,2,pending'
+      params.join(',') === '2026-03,1005,2,draft'
     )).toBe(true);
 
     const employeeToken = await tokenFor('employee');
@@ -1000,6 +1000,23 @@ describe('API validation and error handling', () => {
     expect(response.status).toBe(500);
     expect(response.body.message).toBe('Something went wrong on our end. Please try again.');
     expect(JSON.stringify(response.body)).not.toContain('private database connection detail');
+    log.mockRestore();
+  });
+
+  it('returns 503 for temporary database errors during authentication', async () => {
+    const token = await tokenFor('hr');
+    const resetError = Object.assign(new Error('socket reset'), { code: 'ECONNRESET' });
+    poolQuery.mockRejectedValue(resetError);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await request(app)
+      .get('/api/employees/options')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(503);
+    expect(response.headers['retry-after']).toBe('3');
+    expect(response.body.message).toMatch(/temporarily unavailable/i);
+    expect(JSON.stringify(response.body)).not.toContain('socket reset');
     log.mockRestore();
   });
 

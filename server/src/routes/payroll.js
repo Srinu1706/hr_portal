@@ -16,19 +16,33 @@ const SELECT = `
   LEFT JOIN hrm_departments d ON d.id = e.department_id
 `;
 
+const normalizePayrollRow = (row) => {
+  if (!row) return row;
+  const basic = nonNegative(row.basic);
+  const allowances = nonNegative(row.allowances);
+  const bonus = nonNegative(row.bonus);
+  const incentives = nonNegative(row.incentives);
+  const overtime = nonNegative(row.overtime);
+  const existingGross = nonNegative(row.gross_salary);
+  const gross = existingGross > 0
+    ? existingGross
+    : money(basic + allowances + bonus + incentives + overtime);
+  const deductions = nonNegative(row.deductions);
+  const existingNet = nonNegative(row.net_pay);
+  const net = existingNet > 0 ? existingNet : money(gross - deductions);
+  return {
+    ...row,
+    gross_salary: gross,
+    net_pay: net,
+  };
+};
+
 const money = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 const nonNegative = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, money(number)) : 0;
 };
-const ABSENCE_PENALTY_PERCENT = 3;
-const PAID_LEAVE_LIMIT = 2;
-
-const absencePenalty = (annualSalary, lopDays) => {
-  if (!nonNegative(lopDays)) return 0;
-  const monthlySalary = nonNegative(annualSalary) / 12;
-  return money(monthlySalary * ABSENCE_PENALTY_PERCENT / 100);
-};
+const absencePenalty = () => 0;
 
 export const calculatePayroll = ({
   annualSalary = 0,
@@ -159,6 +173,80 @@ async function approvedResignationEndDates(employeeIds, db = pool) {
   return new Map(rows.map((row) => [Number(row.employee_id), normalizeDate(row.approved_last_working_day)]));
 }
 
+async function payrollGenerationReadiness(month, db = pool) {
+  const { first, last } = monthRange(month);
+  const today = await organizationToday(db);
+  const monthCompleted = last < today;
+  const cutoffDate = monthCompleted ? last : (today < last ? today : last);
+
+  const [existingPayroll] = await db.query(
+    'SELECT COUNT(*) AS count FROM hrm_payroll WHERE month = ?',
+    [month]
+  );
+  const payrollAlreadyGenerated = Number(existingPayroll[0]?.count || 0) > 0;
+
+  const [pendingLeaves] = await db.query(
+    `SELECT COUNT(*) AS count
+     FROM hrm_leaves
+     WHERE status = 'pending'
+       AND start_date <= ? AND end_date >= ?`,
+    [last, first]
+  );
+  const pendingLeaveRequests = Number(pendingLeaves[0]?.count || 0);
+
+  const employees = await loadEligibleEmployees(first, last, db);
+  const unverifiedEmployees = employees
+    .filter((employee) => nonNegative(employee.salary) <= 0)
+    .map((employee) => `${employee.first_name} ${employee.last_name}`);
+
+  const holidays = await holidayDates(first, last, db);
+  const endDates = await approvedResignationEndDates(employees.map((employee) => employee.id), db);
+  let unresolvedAttendanceDays = 0;
+  const unresolvedEmployees = [];
+  for (const employee of employees) {
+    const { attendanceRows, leaveRows } = await employeeAttendance(
+      db,
+      employee.id,
+      first,
+      last
+    );
+    const summary = assessAttendanceForPeriod({
+      employee,
+      first,
+      last,
+      cutoff: cutoffDate,
+      approvedLastWorkingDay: endDates.get(Number(employee.id)),
+      attendanceRows,
+      leaveRows,
+      holidays,
+    });
+    if (summary.unresolvedDates.length) {
+      unresolvedAttendanceDays += summary.unresolvedDates.length;
+      unresolvedEmployees.push(`${employee.first_name} ${employee.last_name}`);
+    }
+  }
+
+  const attendanceFinalized = unresolvedAttendanceDays === 0;
+  const salaryStructuresVerified = unverifiedEmployees.length === 0;
+  const blockedReasons = [];
+  if (month > today.slice(0, 7)) blockedReasons.push('Payroll can only be generated for the current or a previous month.');
+
+  return {
+    month,
+    monthCompleted,
+    cutoffDate,
+    payrollAlreadyGenerated,
+    pendingLeaveRequests,
+    attendanceFinalized,
+    unresolvedAttendanceDays,
+    unresolvedEmployees,
+    salaryStructuresVerified,
+    unverifiedEmployees,
+    canGenerate: month <= today.slice(0, 7),
+    blockedReasons,
+  };
+}
+
 export function assessAttendanceForPeriod({
   employee,
   first,
@@ -209,11 +297,7 @@ export function assessAttendanceForPeriod({
     [...paidLeaveCandidates]
       .filter((date) => !unpaidLeaveDates.has(date))
       .sort()
-      .slice(0, PAID_LEAVE_LIMIT)
   );
-  for (const date of paidLeaveCandidates) {
-    if (!paidLeaveDates.has(date) && !unpaidLeaveDates.has(date)) unpaidLeaveDates.add(date);
-  }
 
   let payableDays = publicHolidayDays;
   let presentDays = 0;
@@ -284,7 +368,14 @@ async function employeeAttendance(db, employeeId, first, last) {
        AND start_date <= ? AND end_date >= ?`,
     [employeeId, last, first]
   );
-  return { attendanceRows, leaveRows };
+  const [pendingLeaveRows] = await db.query(
+    `SELECT id, type, start_date, end_date
+     FROM hrm_leaves
+     WHERE employee_id = ? AND status = 'pending'
+       AND start_date <= ? AND end_date >= ?`,
+    [employeeId, last, first]
+  );
+  return { attendanceRows, leaveRows, pendingLeaveRows };
 }
 
 router.get(
@@ -294,12 +385,14 @@ router.get(
     const month = req.query.month || monthKey();
     const { first, last } = monthRange(month);
     const today = await organizationToday();
+    const readiness = await payrollGenerationReadiness(month);
     const cutoffDate = today < last ? today : last;
-    const employees = first <= today ? await loadEligibleEmployees(first, cutoffDate) : [];
+    const employees = await loadEligibleEmployees(first, last);
     res.json({
       month,
       cutoffDate,
-      cutoffReached: first <= today,
+      cutoffReached: cutoffDate >= first,
+      ...readiness,
       employees,
       count: employees.length,
     });
@@ -404,7 +497,7 @@ router.get(
       `${SELECT} WHERE ${where.join(' AND ')} ORDER BY p.gross_salary DESC, p.net_pay DESC`,
       params
     );
-    const totals = rows.reduce((acc, row) => {
+    const totals = rows.map(normalizePayrollRow).reduce((acc, row) => {
       acc.gross += Number(row.gross_salary || row.basic || 0);
       acc.deductions += Number(row.deductions || 0);
       acc.net += Number(row.net_pay || 0);
@@ -415,7 +508,7 @@ router.get(
       return acc;
     }, { gross: 0, deductions: 0, net: 0, count: 0, paid: 0, approved: 0, draft: 0, pending: 0 });
 
-    res.json({ data: rows, totals, month });
+    res.json({ data: rows.map(normalizePayrollRow), totals, month });
   })
 );
 
@@ -429,7 +522,8 @@ router.get(
       throw new ApiError(403, 'You can only view your own payslips.');
     if (!req.permissions.includes('payroll.view_all') && !['approved', 'paid'].includes(slip.status))
       throw new ApiError(403, 'This payslip has not been published.');
-    res.json({ payslip: slip, employee: slip });
+    const normalizedSlip = normalizePayrollRow(slip);
+    res.json({ payslip: normalizedSlip, employee: normalizedSlip });
   })
 );
 
@@ -501,13 +595,13 @@ router.post(
     const month = req.body?.month;
     const { first, last } = monthRange(month);
     const today = await organizationToday();
-    if (first > today) throw new ApiError(400, 'Payroll cannot be generated for a future month.');
-    const cutoffDate = today < last ? today : last;
+    if (month > today.slice(0, 7))
+      throw new ApiError(400, 'Payroll can only be generated for the current or a previous month.');
     const requestedIds = Array.isArray(req.body?.employeeIds)
       ? [...new Set(req.body.employeeIds.map(Number).filter((id) => id > 0))]
       : [];
 
-    const employees = await loadEligibleEmployees(first, cutoffDate);
+    const employees = await loadEligibleEmployees(first, last);
     const selected = requestedIds.length
       ? employees.filter((employee) => requestedIds.includes(Number(employee.id)))
       : employees;
@@ -520,43 +614,58 @@ router.post(
 
     const conn = await pool.getConnection();
     let created = 0;
-    let skipped = 0;
+    let updated = 0;
+    let skippedProtected = 0;
+    let skippedUnverified = 0;
     try {
       await conn.beginTransaction();
       for (const employee of selected) {
         const [existing] = await conn.query(
-          'SELECT id, status, paid_at FROM hrm_payroll WHERE employee_id = ? AND month = ?',
+          'SELECT id, status, paid_at FROM hrm_payroll WHERE employee_id = ? AND month = ? FOR UPDATE',
           [employee.id, month]
         );
-        if (existing.length) {
-          skipped++;
+        if (existing.length && (existing[0].status !== 'draft' || existing[0].paid_at)) {
+          skippedProtected++;
+          continue;
+        }
+        if (nonNegative(employee.salary) <= 0) {
+          if (existing.length) {
+            await conn.query(
+              `UPDATE hrm_payroll SET attendance_review_required=1
+               WHERE id=? AND status='draft' AND paid_at IS NULL`,
+              [existing[0].id]
+            );
+          }
+          skippedUnverified++;
           continue;
         }
 
         const approvedLastWorkingDay = resignationEndDates.get(Number(employee.id));
         if (approvedLastWorkingDay && approvedLastWorkingDay < first) continue;
-        const { attendanceRows, leaveRows } = await employeeAttendance(
+        const { attendanceRows, leaveRows, pendingLeaveRows } = await employeeAttendance(
           conn,
           employee.id,
           first,
-          cutoffDate
+          last
         );
         const summary = assessAttendanceForPeriod({
           employee,
           first,
           last,
-          cutoff: cutoffDate,
+          cutoff: last,
           approvedLastWorkingDay,
           attendanceRows,
           leaveRows,
           holidays,
         });
-        const proratedBasic = money(nonNegative(employee.salary) / 12 * summary.earningsRatio);
-        const pfEnabled = proratedBasic > 0 && proratedBasic <= 15000;
-        const esiEnabled = proratedBasic > 0 && proratedBasic <= 21000;
+        const fullMonthlyBasic = nonNegative(employee.salary) / 12;
+        const pfEnabled = fullMonthlyBasic > 0 && fullMonthlyBasic <= 15000;
+        const esiEnabled = fullMonthlyBasic <= 21000;
         const calculation = calculatePayroll({
           annualSalary: employee.salary,
-          prorationFactor: summary.earningsRatio,
+          prorationFactor: summary.totalWorkingDays
+            ? (summary.payableDays + summary.unresolvedDates.length) / summary.totalWorkingDays
+            : summary.earningsRatio,
           lopDays: summary.lopDays,
           components: {},
           pfEnabled,
@@ -565,41 +674,74 @@ router.post(
         const lopDeduction = calculation.lop;
         const deductions = calculation.deductions;
         const netPay = calculation.net;
+        const reviewRequired = summary.unresolvedDates.length > 0 || pendingLeaveRows.length > 0;
         const joinDate = normalizeDate(employee.join_date);
-        const allDates = datesInRange(first, cutoffDate);
+        const allDates = datesInRange(first, last);
         const weeklyOffs = allDates.filter((date) => {
           const d = new Date(`${date}T00:00:00`);
           return d.getDay() === 0 || d.getDay() === 6;
         }).length;
 
-        await conn.query(
-          `INSERT INTO hrm_payroll (
-            employee_id, month, basic, allowances, bonus, deductions, net_pay,
-            hra, special_allowance, other_allowance, incentives, overtime, gross_salary,
-            pf, esi, professional_tax, tds, lop_days, lop_percent, lop_deduction,
-            loan_deduction, other_deduction, salary_snapshot,
-            total_working_days, present_days, absent_days, weekly_offs, public_holidays,
-            paid_leave_days, lop_leave_days, total_payable_days,
-            join_date_snapshot, employment_status_snapshot, status, paid_at,
-            unresolved_attendance_days, attendance_review_required,
-            monthly_hra_snapshot, monthly_special_allowance_snapshot, monthly_other_allowance_snapshot
-          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          [
-            employee.id, month, calculation.basic, calculation.allowances, calculation.bonus,
-            deductions, netPay, calculation.hra, calculation.specialAllowance,
-            calculation.otherAllowance, calculation.incentives, calculation.overtime, calculation.gross,
-            calculation.pf, calculation.esi, calculation.professionalTax, calculation.tds,
-            summary.lopDays, summary.lopDays ? ABSENCE_PENALTY_PERCENT : 0, lopDeduction,
-            calculation.loanDeduction, calculation.otherDeduction,
-            Number(employee.salary) || 0, summary.totalWorkingDays, summary.presentDays, summary.absentDays,
-            weeklyOffs, summary.publicHolidayDays, summary.paidLeaveDays, summary.lopLeaveDays, summary.payableDays,
-            joinDate, employee.status, 'draft', null,
-            summary.unresolvedDates.length,
-            summary.unresolvedDates.length ? 1 : 0,
-            0, 0, 0,
-          ]
-        );
-        created++;
+        const payrollData = {
+          employee_id: employee.id,
+          month,
+          basic: calculation.basic,
+          allowances: calculation.allowances,
+          bonus: calculation.bonus,
+          deductions,
+          net_pay: netPay,
+          hra: calculation.hra,
+          special_allowance: calculation.specialAllowance,
+          other_allowance: calculation.otherAllowance,
+          incentives: calculation.incentives,
+          overtime: calculation.overtime,
+          gross_salary: calculation.gross,
+          pf: calculation.pf,
+          esi: calculation.esi,
+          professional_tax: calculation.professionalTax,
+          tds: calculation.tds,
+          lop_days: summary.lopDays,
+          lop_percent: 0,
+          lop_deduction: lopDeduction,
+          loan_deduction: calculation.loanDeduction,
+          other_deduction: calculation.otherDeduction,
+          salary_snapshot: Number(employee.salary),
+          total_working_days: summary.totalWorkingDays,
+          present_days: summary.presentDays,
+          absent_days: summary.absentDays,
+          weekly_offs: weeklyOffs,
+          public_holidays: summary.publicHolidayDays,
+          paid_leave_days: summary.paidLeaveDays,
+          lop_leave_days: summary.lopLeaveDays,
+          total_payable_days: summary.payableDays,
+          join_date_snapshot: joinDate,
+          employment_status_snapshot: employee.status,
+          status: 'draft',
+          paid_at: null,
+          unresolved_attendance_days: summary.unresolvedDates.length,
+          attendance_review_required: reviewRequired ? 1 : 0,
+          monthly_hra_snapshot: 0,
+          monthly_special_allowance_snapshot: 0,
+          monthly_other_allowance_snapshot: 0,
+        };
+        const columns = Object.keys(payrollData);
+        const values = Object.values(payrollData);
+        if (existing.length) {
+          const updateEntries = Object.entries(payrollData)
+            .filter(([column]) => !['employee_id', 'month', 'status', 'paid_at'].includes(column));
+          await conn.query(
+            `UPDATE hrm_payroll SET ${updateEntries.map(([column]) => `${column}=?`).join(', ')}
+             WHERE id=? AND status='draft' AND paid_at IS NULL`,
+            [...updateEntries.map(([, value]) => value), existing[0].id]
+          );
+          updated++;
+        } else {
+          await conn.query(
+            `INSERT INTO hrm_payroll (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+            values
+          );
+          created++;
+        }
       }
       await conn.commit();
     } catch (err) {
@@ -613,14 +755,22 @@ router.post(
       action: 'payroll.generate',
       entity: 'payroll',
       entityId: month,
-      details: { month, created, skipped, employeeIds: requestedIds },
+      details: { month, created, updated, skippedProtected, skippedUnverified, employeeIds: requestedIds },
     });
+    const message = [
+      created ? `Generated ${created} new draft payslip${created === 1 ? '' : 's'}` : null,
+      updated ? `updated ${updated} existing draft payslip${updated === 1 ? '' : 's'}` : null,
+      skippedProtected ? `left ${skippedProtected} approved or paid payslip${skippedProtected === 1 ? '' : 's'} unchanged` : null,
+      skippedUnverified ? `skipped ${skippedUnverified} employee${skippedUnverified === 1 ? '' : 's'} with missing salary` : null,
+    ].filter(Boolean).join('; ');
     res.status(201).json({
-      message: created
-        ? `Generated ${created} draft payslip${created === 1 ? '' : 's'} for ${monthLabel(month)} through ${cutoffDate}.`
-        : 'Payroll already exists for every eligible employee this month.',
+      message: message
+        ? `${message} for ${monthLabel(month)}.`
+        : `No payslips needed changes for ${monthLabel(month)}.`,
       created,
-      skipped,
+      updated,
+      skippedProtected,
+      skippedUnverified,
       month,
     });
   })
@@ -657,7 +807,7 @@ router.post(
         holidayDates(first, last, conn),
         approvedResignationEndDates([payroll.employee_id], conn),
       ]);
-      const { attendanceRows, leaveRows } = await employeeAttendance(
+      const { attendanceRows, leaveRows, pendingLeaveRows } = await employeeAttendance(
         conn,
         payroll.employee_id,
         first,
@@ -703,6 +853,7 @@ router.post(
       const deductions = money(nonLopDeductions + lop);
       const net = money(gross - deductions);
       if (net < 0) throw new ApiError(400, 'Net salary cannot be negative.');
+      const reviewRequired = summary.unresolvedDates.length > 0 || pendingLeaveRows.length > 0;
       const [result] = await conn.query(
         `UPDATE hrm_payroll SET
            basic=?, hra=?, special_allowance=?, other_allowance=?, allowances=?,
@@ -715,12 +866,12 @@ router.post(
         [
           basic, hra, specialAllowance, otherAllowance, money(hra + specialAllowance + otherAllowance),
           gross, deductions, net, summary.lopDays,
-          summary.lopDays ? ABSENCE_PENALTY_PERCENT : 0, lop,
+          0, lop,
           summary.totalWorkingDays, summary.presentDays,
           summary.absentDays, summary.publicHolidayDays, summary.paidLeaveDays,
           summary.lopLeaveDays, summary.payableDays,
           summary.unresolvedDates.length,
-          summary.unresolvedDates.length ? 1 : 0,
+          reviewRequired ? 1 : 0,
           monthlyHra, monthlySpecialAllowance, monthlyOtherAllowance, id,
         ]
       );
@@ -735,7 +886,7 @@ router.post(
         payableDays: summary.payableDays,
         publicHolidayDays: summary.publicHolidayDays,
         unresolvedAttendanceDays: summary.unresolvedDates.length,
-        attendanceReviewRequired: Boolean(summary.unresolvedDates.length),
+        attendanceReviewRequired: reviewRequired,
       };
     } catch (err) {
       await conn.rollback();
@@ -795,7 +946,7 @@ router.patch(
     const professionalTax = nonNegative(body.professional_tax ?? rows[0].professional_tax);
     const tds = nonNegative(body.tds ?? rows[0].tds);
     const lopDays = nonNegative(rows[0].lop_days);
-    const lopPercent = lopDays ? ABSENCE_PENALTY_PERCENT : 0;
+    const lopPercent = 0;
     const loanDeduction = nonNegative(body.loan_deduction ?? rows[0].loan_deduction);
     const otherDeduction = nonNegative(body.other_deduction ?? rows[0].other_deduction);
     const gross = money(basic + hra + specialAllowance + otherAllowance + bonus + incentives + overtime);
@@ -837,11 +988,30 @@ router.patch(
     if (!rows[0]) throw new ApiError(404, 'Draft payslip not found.');
     if (Number(rows[0].unresolved_attendance_days) > 0)
       throw new ApiError(400, 'Resolve missing attendance and recalculate payroll before approval.');
+    if (Number(rows[0].attendance_review_required) > 0)
+      throw new ApiError(400, 'Resolve payroll review items and recalculate before approval.');
+    const { last } = monthRange(rows[0].month);
+    if (last >= await organizationToday())
+      throw new ApiError(400, 'Payroll can only be approved after the selected month has completed.');
+    if (nonNegative(rows[0].salary_snapshot) <= 0)
+      throw new ApiError(400, 'Verify the salary structure before approving payroll.');
     if (rows[0].net_pay == null || String(rows[0].net_pay).trim() === '')
       throw new ApiError(400, 'Recalculate payroll to populate a valid net salary before approval.');
     const gross = Number(rows[0].gross_salary);
     const net = Number(rows[0].net_pay);
-    if (!Number.isFinite(gross) || !Number.isFinite(net) || gross < 0 || net < 0)
+    const deductions = Number(rows[0].deductions ?? 0);
+    const basic = Number(rows[0].basic ?? 0);
+    const allowances = Number(rows[0].allowances ?? 0);
+    const bonus = Number(rows[0].bonus ?? 0);
+    const incentives = Number(rows[0].incentives ?? 0);
+    const overtime = Number(rows[0].overtime ?? 0);
+    const componentFieldsPresent = ['basic', 'allowances', 'bonus', 'incentives', 'overtime']
+      .every((field) => rows[0][field] != null);
+    const grossMatchesComponents = !componentFieldsPresent ||
+      Math.abs(gross - money(basic + allowances + bonus + incentives + overtime)) <= 0.01;
+    const netMatchesCalculation = Math.abs(net - money(gross - deductions)) <= 0.01;
+    if (!Number.isFinite(gross) || !Number.isFinite(net) || !Number.isFinite(deductions) ||
+      gross < 0 || net < 0 || deductions < 0 || !grossMatchesComponents || !netMatchesCalculation)
       throw new ApiError(400, 'Cannot approve inconsistent payroll.');
     await pool.query(
       `UPDATE hrm_payroll SET status='approved', approved_at=NOW(), approved_by=? WHERE id=? AND status='draft'`,

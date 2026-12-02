@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { runDocumentReminders } from './services/document-notifications.js';
 import { publishDueAnnouncements } from './services/announcements.js';
 import { finalizeDueResignations } from './services/offboarding.js';
+import pool from './db.js';
 const PORT = Number(process.env.PORT) || 4001;
 const app = createApp();
 
@@ -29,11 +30,12 @@ function scheduleOffboardingFinalizer() {
 }
 
 let retries = 5;
+let server;
 while (retries > 0) {
   try {
     const info = await testConnection();
     console.log(`✓ Database connected — TiDB ${info.version}`);
-    app.listen(PORT, () => {
+    server = app.listen(PORT, () => {
       console.log(`✓ Aurora HR API running at http://localhost:${PORT}`);
       scheduleDocumentReminders();
       scheduleAnnouncementPublisher();
@@ -49,4 +51,16 @@ while (retries > 0) {
     }
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
+
+  async function gracefulShutdown(signal) {
+    console.log(`${signal} received — shutting down gracefully.`);
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    await pool.end();
+    process.exit(0);
+  }
+
+  process.once('SIGTERM', () => gracefulShutdown('SIGTERM').catch(() => process.exit(1)));
+  process.once('SIGINT', () => gracefulShutdown('SIGINT').catch(() => process.exit(1)));
 }

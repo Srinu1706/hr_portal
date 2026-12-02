@@ -151,7 +151,7 @@ router.get(
       }
       if (req.permissions.includes('payroll.view_all')) {
         const [[payRow]] = await pool.query(
-          `SELECT COUNT(*) AS count FROM hrm_payroll WHERE month = DATE_FORMAT(CURDATE(), '%Y-%m') AND status = 'pending'`
+          `SELECT COUNT(*) AS count FROM hrm_payroll WHERE month = DATE_FORMAT(CURDATE(), '%Y-%m') AND status = 'draft'`
         );
         if (Number(payRow.count)) {
           items.push({

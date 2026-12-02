@@ -7,6 +7,29 @@ import { audit } from '../audit.js';
 const router = Router();
 router.use(authenticate);
 
+const ATTENDANCE_STATUSES = ['present', 'late', 'remote', 'half-day', 'absent'];
+
+async function organizationDateTime(db = pool) {
+  try {
+    const [[row]] = await db.query(
+      "SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today, DATE_FORMAT(NOW(), '%H:%i:%s') AS now"
+    );
+    if (row?.today && row?.now) return { date: row.today, time: row.now };
+  } catch {
+    // Fall through to the process clock if the database does not support this projection.
+  }
+  const now = new Date();
+  return { date: isoDate(now), time: isoTime(now) };
+}
+
+const isValidDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const date = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && isoDate(date) === value;
+};
+
+const isValidTime = (value) => /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value || '');
+
 const hoursBetween = (start, end) => {
   if (!start || !end) return 0;
   const [sh, sm] = String(start).split(':').map(Number);
@@ -111,16 +134,17 @@ router.post(
       throw new ApiError(403, 'You can only clock in for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const date = isoDate();
+    const organization = await organizationDateTime();
+    const date = organization.date;
     const [existing] = await pool.query(
       'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?',
       [employeeId, date]
     );
     if (existing.length) throw new ApiError(409, 'You have already checked in today.');
 
-    const now = new Date();
-    const checkIn = isoTime(now);
-    const late = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 15);
+    const [hour, minute] = organization.time.split(':').map(Number);
+    const checkIn = organization.time.length === 5 ? `${organization.time}:00` : organization.time;
+    const late = hour > 9 || (hour === 9 && minute > 15);
     const status = late ? 'late' : 'present';
     await pool.query(
       `INSERT INTO hrm_attendance (employee_id, date, check_in, status, work_hours)
@@ -141,7 +165,8 @@ router.post(
       throw new ApiError(403, 'You can only clock out for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const date = isoDate();
+    const organization = await organizationDateTime();
+    const date = organization.date;
     const [rows] = await pool.query(
       'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?',
       [employeeId, date]
@@ -149,7 +174,7 @@ router.post(
     if (!rows[0] || !rows[0].check_in) throw new ApiError(400, 'You need to check in first.');
     if (rows[0].check_out) throw new ApiError(409, 'You have already checked out today.');
 
-    const checkOut = isoTime();
+    const checkOut = organization.time.length === 5 ? `${organization.time}:00` : organization.time;
     const workHours = hoursBetween(rows[0].check_in, checkOut);
     const [result] = await pool.query(
       'UPDATE hrm_attendance SET check_out = ?, work_hours = ? WHERE id = ? AND check_in IS NOT NULL AND check_out IS NULL',
@@ -171,6 +196,27 @@ router.post(
   asyncHandler(async (req, res) => {
     const { employee_id, date, status, check_in, check_out, notes } = req.body || {};
     if (!employee_id || !date || !status) throw new ApiError(400, 'Employee, date and status are required.');
+    if (!Number.isInteger(Number(employee_id)) || Number(employee_id) <= 0)
+      throw new ApiError(400, 'Choose a valid employee.');
+    if (!isValidDate(date))
+      throw new ApiError(400, 'Choose a valid attendance date.');
+    if (!ATTENDANCE_STATUSES.includes(status))
+      throw new ApiError(400, 'Choose a valid attendance status.');
+    if (check_in && !isValidTime(check_in))
+      throw new ApiError(400, 'Choose a valid check-in time.');
+    if (check_out && !isValidTime(check_out))
+      throw new ApiError(400, 'Choose a valid check-out time.');
+    if (check_in && check_out) {
+      const [sh, sm] = check_in.split(':').map(Number);
+      const [eh, em] = check_out.split(':').map(Number);
+      if (eh * 60 + em < sh * 60 + sm)
+        throw new ApiError(400, 'Check-out time cannot be earlier than check-in time.');
+    }
+    const [[employee]] = await pool.query(
+      'SELECT id FROM hrm_employees WHERE id = ?',
+      [employee_id]
+    );
+    if (!employee) throw new ApiError(404, 'Employee not found.');
     const hours = check_in && check_out ? hoursBetween(check_in, check_out) : 0;
     await pool.query(
       `INSERT INTO hrm_attendance (employee_id, date, check_in, check_out, status, work_hours, notes)

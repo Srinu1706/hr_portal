@@ -73,7 +73,7 @@ router.get(
       canViewPayroll ? pool.query(`
         SELECT COALESCE(SUM(net_pay), 0) AS net,
                COALESCE(SUM(status = 'paid'), 0) AS paid,
-               COALESCE(SUM(status = 'pending'), 0) AS pending,
+               COALESCE(SUM(status = 'draft'), 0) AS pending,
                COUNT(*) AS count
         FROM hrm_payroll WHERE month = ?
       `, [currentMonth]) : emptyAggregate,

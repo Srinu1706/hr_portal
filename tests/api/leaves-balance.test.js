@@ -31,6 +31,7 @@ const approvedCurrentYearLeaves = [
 ];
 let leaveRequest;
 let approvalRacesCancellation;
+let approveResult;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-leave-balance-tests-only-secret';
@@ -40,6 +41,7 @@ beforeAll(async () => {
 beforeEach(() => {
   leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 3 };
   approvalRacesCancellation = false;
+  approveResult = { affectedRows: 0 };
   poolQuery.mockReset();
   poolQuery.mockImplementation(async (sql, params = []) => {
     const query = String(sql).replace(/\s+/g, ' ').trim();
@@ -49,7 +51,7 @@ beforeEach(() => {
       return [[employee], []];
     }
     if (query.startsWith('SELECT permission FROM hrm_role_permissions WHERE role = ?')) {
-      return [[{ permission: 'leaves.self' }], []];
+      return [[{ permission: 'leaves.self' }, { permission: 'leaves.manage' }], []];
     }
     if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
     if (query === 'SELECT * FROM hrm_leaves WHERE id = ?') {
@@ -64,7 +66,20 @@ beforeEach(() => {
       }
       return [{ affectedRows: 0 }, []];
     }
+    if (query.startsWith("UPDATE hrm_leaves SET status = ?")) {
+      if (leaveRequest.status === 'pending') {
+        leaveRequest.status = params[0];
+        approveResult = { affectedRows: 1 };
+      }
+      return [approveResult, []];
+    }
     if (query.startsWith('SELECT l.*, e.first_name')) return [[], []];
+    if (query.includes('AS annual_used') && !query.includes('AS sick_used')) {
+      const annualUsed = approvedCurrentYearLeaves
+        .filter((leave) => leave.employee_id === params[0] && leave.status === 'approved' && leave.type === 'annual')
+        .reduce((total, leave) => total + leave.days, 0);
+      return [[{ annual_used: annualUsed }], []];
+    }
     if (query.includes('AS annual_used') && query.includes('AS sick_used')) {
       const sumTypes = [...query.matchAll(/SUM\(CASE WHEN type = '([^']+)' THEN days END\)/g)]
         .map((match) => match[1]);
@@ -115,6 +130,35 @@ describe('employee leave balance', () => {
     expect(balanceQuery[1]).toEqual([employeeId]);
     expect(balanceQuery[0]).toContain("status = 'approved'");
     expect(balanceQuery[0]).toContain('YEAR(start_date) = YEAR(CURDATE())');
+  });
+});
+
+describe('annual leave approval', () => {
+  it('rejects approval when the annual allowance would be exceeded', async () => {
+    const token = await loginAsEmployee();
+    leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 22 };
+
+    const response = await request(app)
+      .patch('/api/leaves/76/status')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'approved' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/remaining allowance/);
+    expect(leaveRequest.status).toBe('pending');
+  });
+
+  it('allows approval while annual leave remains available', async () => {
+    const token = await loginAsEmployee();
+    leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 10 };
+
+    const response = await request(app)
+      .patch('/api/leaves/76/status')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'approved' });
+
+    expect(response.status).toBe(200);
+    expect(leaveRequest.status).toBe('approved');
   });
 });
 

@@ -20,6 +20,7 @@ import performanceRoutes from './routes/performance.js';
 import documentRoutes from './routes/documents.js';
 import announcementRoutes from './routes/announcements.js';
 import helpdeskRoutes from './routes/helpdesk.js';
+import { isTemporaryDatabaseError } from './utils.js';
 
 export function createApp() {
   const app = express();
@@ -56,13 +57,16 @@ export function createApp() {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    const status = err.status || (err.code === 'ER_DUP_ENTRY' ? 409 : 500);
+    const status = err.status || (err.code === 'ER_DUP_ENTRY' ? 409 : isTemporaryDatabaseError(err) ? 503 : 500);
     if (status >= 500) console.error(err);
+    if (status === 503) res.set('Retry-After', '3');
     res.status(status).json({
       message:
-        status >= 500
-          ? 'Something went wrong on our end. Please try again.'
-          : err.message || 'Request failed.',
+        status === 503
+          ? 'Database temporarily unavailable. Please try again.'
+          : status >= 500
+            ? 'Something went wrong on our end. Please try again.'
+            : err.message || 'Request failed.',
       ...(err.errors ? { errors: err.errors } : {}),
     });
   });

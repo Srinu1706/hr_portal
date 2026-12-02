@@ -69,6 +69,12 @@ let draftPayroll;
 let recalculationUpdate;
 let draftEditRow;
 let draftEditUpdate;
+let payrollCountForMonth;
+let pendingLeaveCount;
+let pendingLeaveRows;
+let existingEmployeePayroll;
+let draftRegenerationUpdate;
+let unverifiedDraftUpdate;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-payroll-attendance-test-secret';
@@ -76,7 +82,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  today = '2026-12-31';
+  today = '2027-01-01';
+  employee.salary = 245004;
   attendanceRows = decemberWeekdays().map((date) => ({ date, status: 'present' }));
   publicHolidayDates = [];
   holidayRows = [];
@@ -88,6 +95,12 @@ beforeEach(() => {
   recalculationUpdate = null;
   draftEditRow = null;
   draftEditUpdate = null;
+  payrollCountForMonth = 0;
+  pendingLeaveCount = 0;
+  pendingLeaveRows = [];
+  existingEmployeePayroll = null;
+  draftRegenerationUpdate = null;
+  unverifiedDraftUpdate = null;
   connection.query.mockClear();
   connection.beginTransaction.mockReset().mockResolvedValue(undefined);
   connection.commit.mockReset().mockResolvedValue(undefined);
@@ -142,10 +155,28 @@ beforeEach(() => {
       ), []];
     }
     if (query.startsWith('SELECT type, start_date, end_date, status FROM hrm_leaves')) return [[], []];
+    if (query.startsWith('SELECT id, type, start_date, end_date FROM hrm_leaves')) return [pendingLeaveRows, []];
+    if (query.startsWith('SELECT id, status, paid_at FROM hrm_payroll WHERE employee_id')) {
+      return [existingEmployeePayroll ? [{ ...existingEmployeePayroll }] : [], []];
+    }
     if (query.startsWith('SELECT id, status, paid_at FROM hrm_payroll')) return [[], []];
+    if (query.startsWith('SELECT COUNT(*) AS count FROM hrm_payroll WHERE month = ?')) {
+      return [[{ count: payrollCountForMonth }], []];
+    }
+    if (query.includes('FROM hrm_leaves') && query.includes("status = 'pending'")) {
+      return [[{ count: pendingLeaveCount }], []];
+    }
     if (query.startsWith('INSERT INTO hrm_payroll')) {
       insertedPayroll = params;
       return [{ insertId: 99, affectedRows: 1 }, []];
+    }
+    if (query.startsWith('UPDATE hrm_payroll SET attendance_review_required=1')) {
+      unverifiedDraftUpdate = { query, params };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (query.startsWith('UPDATE hrm_payroll SET basic=?') && query.includes('AND paid_at IS NULL')) {
+      draftRegenerationUpdate = { query, params };
+      return [{ affectedRows: 1 }, []];
     }
     if (query.startsWith('SELECT * FROM hrm_payroll WHERE id = ? FOR UPDATE')) {
       return [draftPayroll ? [{ ...draftPayroll }] : [], []];
@@ -206,7 +237,24 @@ describe('attendance-based payroll', () => {
     });
   });
 
-  it('generates a current-month draft through today that can be approved for one day', async () => {
+  it('keeps current-month generation available when readiness checks need review', async () => {
+    today = '2026-12-01';
+    attendanceRows = [];
+    pendingLeaveCount = 1;
+    employee.salary = 0;
+    const token = await login();
+    const response = await request(app)
+      .get('/api/payroll/eligible?month=2026-12')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.canGenerate).toBe(true);
+    expect(response.body.attendanceFinalized).toBe(false);
+    expect(response.body.pendingLeaveRequests).toBe(1);
+    expect(response.body.salaryStructuresVerified).toBe(false);
+  });
+
+  it('generates current-month draft payroll using projected pay for unrecorded dates', async () => {
     today = '2026-12-01';
     attendanceRows = [{ date: '2026-12-01', status: 'present' }];
     const token = await login();
@@ -217,17 +265,37 @@ describe('attendance-based payroll', () => {
       .send({ month: '2026-12' });
 
     expect(response.status).toBe(201);
-    expect(insertedPayroll[2]).toBe(887.7);
-    expect(insertedPayroll[23]).toBe(23);
-    expect(insertedPayroll[30]).toBe(1);
-    expect(insertedPayroll[35]).toBe(0);
-    expect(insertedPayroll[36]).toBe(0);
-    expect(connection.commit).toHaveBeenCalledOnce();
+    expect(response.body.created).toBe(1);
+    expect(insertedPayroll[2]).toBe(20417);
+    expect(insertedPayroll[35]).toBe(22);
+    expect(insertedPayroll[36]).toBe(1);
+  });
+
+  it('disables generation for future months', async () => {
+    today = '2026-12-01';
+    attendanceRows = [];
+    const token = await login();
+
+    const readiness = await request(app)
+      .get('/api/payroll/eligible?month=2027-01')
+      .set('Authorization', `Bearer ${token}`);
+    expect(readiness.status).toBe(200);
+    expect(readiness.body.canGenerate).toBe(false);
+    expect(readiness.body.count).toBe(1);
+
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2027-01' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/current or a previous month/);
+    expect(insertedPayroll).toBeNull();
   });
 
   it.each([
     ['all 23 payable days', null, 20417, 0, 153.13, 20263.87],
-    ['22 payable days with one confirmed absence', 'absent', 19529.3, 612.51, 758.98, 18770.32],
+    ['22 payable days with one confirmed absence', 'absent', 19529.3, 0, 146.47, 19382.83],
   ])('generates attendance-prorated basic pay for %s', async (_label, finalDayStatus, expectedBasic, expectedLop, expectedDeductions, expectedNet) => {
     if (finalDayStatus) attendanceRows[attendanceRows.length - 1].status = finalDayStatus;
     const token = await login();
@@ -251,7 +319,7 @@ describe('attendance-based payroll', () => {
     expect((String(insertQuery).match(/\?/g) || []).length).toBe(insertedPayroll.length);
   });
 
-  it('blocks approval while attendance is unresolved', async () => {
+  it('generates a draft when attendance is unresolved and flags it for review', async () => {
     attendanceRows = attendanceRows.filter((row) => row.date !== '2026-12-01');
     const token = await login();
 
@@ -261,28 +329,193 @@ describe('attendance-based payroll', () => {
       .send({ month: '2026-12' });
 
     expect(generation.status).toBe(201);
+    expect(generation.body.created).toBe(1);
     expect(insertedPayroll[35]).toBe(1);
     expect(insertedPayroll[36]).toBe(1);
+  });
 
+  it('generates a draft with pending leave requests and flags it for review', async () => {
+    pendingLeaveCount = 2;
+    pendingLeaveRows = [{
+      id: 11,
+      type: 'annual',
+      start_date: '2026-12-02',
+      end_date: '2026-12-03',
+    }];
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2026-12' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.created).toBe(1);
+    expect(insertedPayroll[36]).toBe(1);
+  });
+
+  it('updates an existing draft instead of inserting a duplicate', async () => {
+    payrollCountForMonth = 1;
+    existingEmployeePayroll = { id: 123, status: 'draft', paid_at: null };
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2026-12' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.created).toBe(0);
+    expect(response.body.updated).toBe(1);
+    expect(draftRegenerationUpdate).not.toBeNull();
+    expect(insertedPayroll).toBeNull();
+  });
+
+  it.each(['approved', 'paid'])('protects existing %s payroll during regeneration', async (status) => {
+    payrollCountForMonth = 1;
+    existingEmployeePayroll = { id: 123, status, paid_at: status === 'paid' ? '2026-12-31' : null };
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2026-12' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.skippedProtected).toBe(1);
+    expect(draftRegenerationUpdate).toBeNull();
+    expect(insertedPayroll).toBeNull();
+  });
+
+  it('does not allow approval before the payroll month is complete', async () => {
+    today = '2026-12-01';
     approvalPayroll = {
       id: 99,
       month: '2026-12',
       status: 'draft',
-      gross_salary: 19529.3,
-      net_pay: 19529.3,
-      unresolved_attendance_days: 1,
-      attendance_review_required: 1,
+      unresolved_attendance_days: 0,
+      net_pay: 1000,
+      gross_salary: 1000,
+      deductions: 0,
+      basic: 1000,
+      salary_snapshot: employee.salary,
+      attendance_review_required: 0,
+      allowances: 0,
+      bonus: 0,
+      incentives: 0,
+      overtime: 0,
     };
-    const approval = await request(app)
+    const token = await login();
+    const response = await request(app)
       .patch('/api/payroll/99/approve')
       .set('Authorization', `Bearer ${token}`);
 
-    expect(approval.status).toBe(400);
-    expect(approval.body.message).toMatch(/Resolve missing attendance/);
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/after the selected month has completed/);
     expect(approvalsUpdated).toBe(false);
   });
 
-  it('recalculates and approves a one-day draft before month-end', async () => {
+  it('prevents approval while a draft still has review items', async () => {
+    approvalPayroll = {
+      id: 99,
+      month: '2026-12',
+      status: 'draft',
+      salary_snapshot: employee.salary,
+      unresolved_attendance_days: 0,
+      attendance_review_required: 1,
+      net_pay: 1000,
+      gross_salary: 1000,
+      deductions: 0,
+      basic: 1000,
+      allowances: 0,
+      bonus: 0,
+      incentives: 0,
+      overtime: 0,
+    };
+    const token = await login();
+    const response = await request(app)
+      .patch('/api/payroll/99/approve')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/review items/);
+    expect(approvalsUpdated).toBe(false);
+  });
+
+  it('skips employees without verified salary rather than creating an incorrect payslip', async () => {
+    employee.salary = 0;
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2026-12' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.skippedUnverified).toBe(1);
+    expect(insertedPayroll).toBeNull();
+  });
+
+  it('marks an existing draft for review if salary verification is missing', async () => {
+    employee.salary = 0;
+    payrollCountForMonth = 1;
+    existingEmployeePayroll = { id: 123, status: 'draft', paid_at: null };
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2026-12' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.skippedUnverified).toBe(1);
+    expect(unverifiedDraftUpdate).not.toBeNull();
+    expect(draftRegenerationUpdate).toBeNull();
+  });
+
+  it('rejects direct generation for a future month', async () => {
+    today = '2026-12-01';
+    const token = await login();
+    const response = await request(app)
+      .post('/api/payroll/generate')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ month: '2027-01' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toMatch(/current or a previous month/);
+    expect(insertedPayroll).toBeNull();
+  });
+
+  it('normalizes legacy zero gross and net values from basic pay and deductions', async () => {
+    draftEditRow = {
+      id: 99,
+      employee_id: employee.id,
+      month: '2026-12',
+      status: 'draft',
+      first_name: employee.first_name,
+      last_name: employee.last_name,
+      basic: 1000,
+      allowances: 0,
+      bonus: 0,
+      incentives: 0,
+      overtime: 0,
+      gross_salary: 0,
+      deductions: 200,
+      net_pay: 0,
+    };
+    const token = await login();
+
+    const response = await request(app)
+      .get('/api/payroll?month=2026-12')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({
+      gross_salary: 1000,
+      net_pay: 800,
+    });
+    expect(response.body.totals).toMatchObject({
+      gross: 1000,
+      net: 800,
+    });
+  });
+
+  it('recalculates an early draft but blocks approval before month-end', async () => {
     today = '2026-12-01';
     attendanceRows = [{ date: '2026-12-01', status: 'present' }];
     draftPayroll = {
@@ -318,25 +551,28 @@ describe('attendance-based payroll', () => {
       status: 'draft',
       gross_salary: 887.7,
       net_pay: 887.7,
+      salary_snapshot: employee.salary,
       unresolved_attendance_days: 0,
-      attendance_review_required: 1,
+      attendance_review_required: 0,
     };
     const approval = await request(app)
       .patch('/api/payroll/99/approve')
       .set('Authorization', `Bearer ${token}`);
 
-    expect(approval.status).toBe(200);
-    expect(approvalsUpdated).toBe(true);
+    expect(approval.status).toBe(400);
+    expect(approval.body.message).toMatch(/after the selected month has completed/);
+    expect(approvalsUpdated).toBe(false);
   });
 
   it('does not approve a draft whose net salary has not been calculated', async () => {
-    today = '2026-12-30';
+    today = '2027-01-01';
     approvalPayroll = {
       id: 99,
       month: '2026-12',
       status: 'draft',
       gross_salary: 20417,
       net_pay: null,
+      salary_snapshot: employee.salary,
       unresolved_attendance_days: 0,
       attendance_review_required: 0,
     };

@@ -103,9 +103,10 @@ The same permission system drives both the **sidebar navigation** and the **API 
 
 **Payroll**
 - **Manager view:** month picker, total payroll/gross/paid/pending/deductions, status filter, payslip table, printable payslip modal, payroll generation, and mark-as-paid.
-- Payroll is attendance-prorated: monthly salary ÷ weekdays in the selected month × payable days. Saturdays and Sundays are excluded; weekday public holidays and up to two approved paid-leave days per month count as paid. Half-days count as 0.5; present, late, and remote attendance count as paid.
-- Each confirmed uncovered absence also incurs one 3% deduction of monthly salary. HR can generate a draft through today at any point in the current month and approve it once attendance through that date is resolved. Payment is recorded after month-end. An approved partial-month payslip is final and does not include future attendance.
-- Payroll managers maintain the public-holiday calendar from Payroll. Existing payslips are skipped when generating again, so a month can be safely retried.
+- Payroll is attendance-prorated: monthly salary ÷ weekdays in the selected month × payable days. Saturdays and Sundays are excluded; weekday public holidays and approved paid leave count as paid. Half-days count as 0.5; present, late, and remote attendance count as paid.
+- Payroll generation is available for the current and previous months; future months are rejected. Unrecorded attendance is provisionally included in draft calculations and flagged for review. Pending leave also flags drafts; employees without a verified salary are skipped.
+- Absence and unpaid leave are handled through payable-day proration and existing LOP deductions. Draft payroll can be recalculated or regenerated; approved or paid payroll cannot be overwritten. Approval requires month-end and resolved review items.
+- Payroll managers maintain the public-holiday calendar from Payroll. Regeneration updates existing drafts rather than creating duplicate payslips.
 - **Employee view:** personal payslip with breakdown, payment status, and print.
 
 **Executive reports**

@@ -10,6 +10,14 @@ router.use(authenticate);
 const TYPES = ['annual', 'sick', 'personal', 'maternity', 'unpaid'];
 const ANNUAL_ALLOWANCE = 24;
 
+const countWorkingDays = (startDate, endDate) => {
+  let count = 0;
+  for (let date = new Date(`${startDate}T00:00:00`); date <= new Date(`${endDate}T00:00:00`); date.setDate(date.getDate() + 1)) {
+    if (date.getDay() !== 0 && date.getDay() !== 6) count++;
+  }
+  return count;
+};
+
 const SELECT = `
   SELECT l.*, e.first_name, e.last_name, e.employee_code, e.designation, e.avatar_color,
          d.name AS department_name, d.color AS department_color,
@@ -101,7 +109,8 @@ router.post(
     if (new Date(startDate) < new Date(isoDate()) && req.user.role === 'employee')
       throw new ApiError(400, 'Leave cannot start in the past.');
 
-    const days = Math.round((new Date(endDate) - new Date(startDate)) / 86400000) + 1;
+    const days = countWorkingDays(startDate, endDate);
+    if (!days) throw new ApiError(400, 'The leave period must include at least one weekday.');
     if (days > 60) throw new ApiError(400, 'A single leave request cannot exceed 60 days.');
 
     const [overlap] = await pool.query(
@@ -129,6 +138,26 @@ router.patch(
     const { status } = req.body || {};
     if (!['approved', 'rejected'].includes(status))
       throw new ApiError(400, 'Status must be approved or rejected.');
+
+    const [selected] = await pool.query(
+      'SELECT * FROM hrm_leaves WHERE id = ?',
+      [req.params.id]
+    );
+    if (!selected[0]) throw new ApiError(404, 'Leave request not found.');
+
+    if (status === 'approved' && selected[0].status === 'pending' && selected[0].type === 'annual') {
+      const [[balance]] = await pool.query(
+        `SELECT COALESCE(SUM(days), 0) AS annual_used
+         FROM hrm_leaves
+         WHERE employee_id = ? AND type = 'annual' AND status = 'approved'
+           AND YEAR(start_date) = YEAR(CURDATE())`,
+        [selected[0].employee_id]
+      );
+      const used = Number(balance.annual_used);
+      const requested = Number(selected[0].days);
+      if (used + requested > ANNUAL_ALLOWANCE)
+        throw new ApiError(400, `Annual leave exceeds the remaining allowance of ${Math.max(0, ANNUAL_ALLOWANCE - used)} day(s).`);
+    }
 
     const [result] = await pool.query(
       `UPDATE hrm_leaves SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ? AND status = 'pending'`,
