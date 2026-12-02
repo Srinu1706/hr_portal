@@ -26,6 +26,7 @@ const employee = {
 };
 let attendance;
 let checkoutRaces;
+let databaseDateTime;
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-attendance-tests-only-secret';
@@ -42,10 +43,14 @@ beforeEach(() => {
     work_hours: 0,
   };
   checkoutRaces = false;
+  databaseDateTime = null;
   poolQuery.mockReset();
   poolQuery.mockImplementation(async (sql, params = []) => {
     const query = String(sql).replace(/\s+/g, ' ').trim();
 
+    if (query.startsWith('SELECT DATE_FORMAT(CURDATE(),')) {
+      return [databaseDateTime ? [databaseDateTime] : [], []];
+    }
     if (query.startsWith('SELECT * FROM hrm_users WHERE email = ?')) return [[employee], []];
     if (query.startsWith('SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login FROM hrm_users WHERE id = ?')) {
       return [[employee], []];
@@ -55,6 +60,24 @@ beforeEach(() => {
     }
     if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
     if (query === 'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
+      return [attendance ? [{ ...attendance }] : [], []];
+    }
+    if (query === 'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
+      return [attendance ? [{ id: attendance.id }] : [], []];
+    }
+    if (query.startsWith('INSERT INTO hrm_attendance (employee_id, date, check_in, status, work_hours)')) {
+      attendance = {
+        id: 81,
+        employee_id: params[0],
+        date: params[1],
+        check_in: params[2],
+        check_out: null,
+        status: params[3],
+        work_hours: params[4],
+      };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (query.startsWith('SELECT a.*, e.first_name') && query.includes('WHERE a.employee_id = ? AND a.date = ?')) {
       return [attendance ? [{ ...attendance }] : [], []];
     }
     if (query.startsWith('UPDATE hrm_attendance SET check_out = ?, work_hours = ?')) {
@@ -85,6 +108,24 @@ async function loginAsEmployee() {
 }
 
 describe('attendance check-out', () => {
+  it('records check-in using the application clock, not the database server clock', async () => {
+    const token = await loginAsEmployee();
+    attendance = null;
+    databaseDateTime = { today: '2000-01-01', now: '01:02:03' };
+    const startedAt = Date.now();
+
+    const response = await request(app)
+      .post('/api/attendance/check-in')
+      .set('Authorization', `Bearer ${token}`);
+
+    const finishedAt = Date.now();
+    expect(response.status).toBe(201);
+    const recordedAt = new Date(`${response.body.record.date}T${response.body.record.check_in}`).getTime();
+    expect(recordedAt).toBeGreaterThanOrEqual(startedAt - 1000);
+    expect(recordedAt).toBeLessThanOrEqual(finishedAt + 1000);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT DATE_FORMAT(CURDATE(),'))).toBe(false);
+  });
+
   it('rejects manually marked attendance without a check-in', async () => {
     const token = await loginAsEmployee();
     attendance.check_in = null;

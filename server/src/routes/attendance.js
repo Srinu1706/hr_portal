@@ -9,15 +9,7 @@ router.use(authenticate);
 
 const ATTENDANCE_STATUSES = ['present', 'late', 'remote', 'half-day', 'absent'];
 
-async function organizationDateTime(db = pool) {
-  try {
-    const [[row]] = await db.query(
-      "SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today, DATE_FORMAT(NOW(), '%H:%i:%s') AS now"
-    );
-    if (row?.today && row?.now) return { date: row.today, time: row.now };
-  } catch {
-    // Fall through to the process clock if the database does not support this projection.
-  }
+function applicationDateTime() {
   const now = new Date();
   return { date: isoDate(now), time: isoTime(now) };
 }
@@ -150,7 +142,7 @@ router.post(
       throw new ApiError(403, 'You can only clock in for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const organization = await organizationDateTime();
+    const organization = applicationDateTime();
     const date = organization.date;
     const [existing] = await pool.query(
       'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?',
@@ -181,7 +173,7 @@ router.post(
       throw new ApiError(403, 'You can only clock out for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
-    const organization = await organizationDateTime();
+    const organization = applicationDateTime();
     const date = organization.date;
     const [rows] = await pool.query(
       'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?',

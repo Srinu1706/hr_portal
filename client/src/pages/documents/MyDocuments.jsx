@@ -166,6 +166,7 @@ export default function MyDocuments() {
         onSaved={load}
         categories={categories}
         fixedEmployeeId={user.employeeId}
+        showDateFields={false}
       />
       <DocumentDetailModal open={Boolean(selected)} uid={selected} onClose={() => setSelected(null)} onChanged={load} />
     </div>

@@ -35,8 +35,8 @@ import {
 import { buildAttendanceCalendar } from '../lib/attendance-calendar';
 
 const CALENDAR_STATUS_COLORS = {
-  present: '#16A34A',
-  absent: '#DC2626',
+  present: '#22C55E',
+  absent: '#EF4444',
   saturday: '#3B82F6',
   sunday: '#8B5CF6',
   holiday: '#F59E0B',
@@ -389,10 +389,10 @@ function EmployeeAttendance({ user }) {
         </Card>
       </div>
 
-      <Card className="p-3 sm:p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+      <Card className="p-2.5 sm:p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
           <div>
-            <h2 className="font-display text-[16px] font-bold text-ink-900">Attendance calendar</h2>
+            <h2 className="font-display text-[15px] font-bold text-ink-900">Attendance calendar</h2>
             <p className="mt-0.5 text-[11px] text-slate-400">Your attendance by day</p>
           </div>
           <div className="flex items-center gap-2">
@@ -400,18 +400,18 @@ function EmployeeAttendance({ user }) {
               type="button"
               onClick={() => changeMonth(-1)}
               aria-label="Previous month"
-              className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-ink-800"
+              className="grid h-7 w-7 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-ink-800"
             >
-              <ChevronLeft size={17} />
+              <ChevronLeft size={15} />
             </button>
-            <p className="min-w-[118px] text-center text-[13px] font-semibold text-ink-800">{monthLabel(month)}</p>
+            <p className="min-w-[110px] text-center text-[13px] font-semibold tracking-tight text-ink-800">{monthLabel(month)}</p>
             <button
               type="button"
               onClick={() => changeMonth(1)}
               aria-label="Next month"
-              className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-ink-800"
+              className="grid h-7 w-7 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-ink-800"
             >
-              <ChevronRight size={17} />
+              <ChevronRight size={15} />
             </button>
           </div>
         </div>
@@ -419,37 +419,36 @@ function EmployeeAttendance({ user }) {
         <div role="grid" aria-label={`${monthLabel(month)} attendance`}>
           <div role="row" className="grid grid-cols-7 border-b border-slate-100 pb-1.5">
             {WEEKDAYS.map((weekday) => (
-              <div key={weekday} role="columnheader" className="text-center text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[11px]">
+              <div key={weekday} role="columnheader" className="text-center text-[10px] font-medium tracking-wide text-slate-500">
                 {weekday}
               </div>
             ))}
           </div>
           <div>
             {calendarRows.map((row, rowIndex) => (
-              <div key={rowIndex} role="row" className="grid grid-cols-7">
+              <div key={rowIndex} role="row" className="grid grid-cols-7 border-b border-slate-100 py-0.5 last:border-b-0 sm:py-1">
                 {row.map((cell, columnIndex) => (
                   cell ? (
                     <div
                       key={cell.date}
                       role="gridcell"
                       aria-label={`${fmtDate(cell.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${cell.status ? `, ${cell.status === 'future' ? 'future working day' : cell.status}` : ''}${cell.isToday ? ', today' : ''}`}
-                      className="flex min-h-[44px] flex-col items-center justify-start gap-1 pt-1 sm:min-h-[50px] sm:pt-1.5"
+                      className="flex min-h-[34px] items-center justify-center sm:min-h-[36px]"
                     >
                       <span className={clsx(
-                        'grid h-7 w-7 place-items-center rounded-full text-[12px] tabular-nums sm:h-8 sm:w-8 sm:text-[13px]',
-                        cell.isToday && 'ring-1 ring-inset ring-brand-300',
-                        cell.status === 'future' ? 'text-slate-400' : 'text-ink-800'
-                      )}>
+                        'grid h-7 w-7 place-items-center rounded-full text-[12px] font-medium tabular-nums transition-colors',
+                        cell.isToday && 'ring-2 ring-inset ring-brand-300',
+                        cell.status && cell.status !== 'future'
+                          ? 'text-white'
+                          : cell.status === 'future' ? 'text-slate-400' : 'text-ink-800'
+                      )} style={cell.status && cell.status !== 'future'
+                        ? { backgroundColor: CALENDAR_STATUS_COLORS[cell.status] }
+                        : undefined}>
                         {cell.day}
                       </span>
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 rounded-full"
-                        style={cell.status ? { backgroundColor: CALENDAR_STATUS_COLORS[cell.status] } : undefined}
-                      />
                     </div>
                   ) : (
-                    <div key={`empty-${rowIndex}-${columnIndex}`} aria-hidden="true" className="min-h-[44px] sm:min-h-[50px]" />
+                    <div key={`empty-${rowIndex}-${columnIndex}`} aria-hidden="true" className="min-h-[34px] sm:min-h-[36px]" />
                   )
                 ))}
               </div>
@@ -457,7 +456,7 @@ function EmployeeAttendance({ user }) {
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 sm:gap-x-6">
+        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5 sm:gap-x-4">
           {[
             ['Present', CALENDAR_STATUS_COLORS.present],
             ['Absent', CALENDAR_STATUS_COLORS.absent],
@@ -466,8 +465,8 @@ function EmployeeAttendance({ user }) {
             ['Holiday', CALENDAR_STATUS_COLORS.holiday],
             ['Future working day', CALENDAR_STATUS_COLORS.future],
           ].map(([label, color]) => (
-            <span key={label} className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500 sm:text-[11px]">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+            <span key={label} className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
               {label}
             </span>
           ))}

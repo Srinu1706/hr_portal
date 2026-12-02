@@ -39,7 +39,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, fmtDate, fmtDateRange, fmtMoney, fmtTime, todayISO } from '../lib/api';
-import { Avatar, Badge, Button, Card, EmptyState, Progress, SectionTitle, StatCard, Tabs, TONE } from '../components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, Modal, Progress, SectionTitle, StatCard, Tabs, TONE } from '../components/ui';
 
 /* ------------------------------------------------------------------ */
 /*  Chart primitives                                                   */
@@ -148,7 +148,7 @@ function ManagerDashboard({ data, user, refresh }) {
     { name: 'Half day', value: data.attendanceToday.halfDay, color: '#f97316' },
     { name: 'Not marked', value: data.attendanceToday.notMarked, color: '#e2e8f0' },
   ].filter((d) => d.value > 0);
-  const markedTotal = attendanceData.reduce((a, b) => a + b.value, 0);
+  const markedToday = Number(s.markedToday) || 0;
 
   return (
     <div className="space-y-6">
@@ -167,7 +167,9 @@ function ManagerDashboard({ data, user, refresh }) {
               {greeting()}, {firstName} <span className="inline-block animate-float">👋</span>
             </h2>
             <p className="mt-1.5 max-w-lg text-[13.5px] leading-relaxed text-white/70">
-              Your team is {s.attendanceRate}% present today, with {s.pendingLeaves} leave request{s.pendingLeaves === 1 ? '' : 's'} waiting for you.
+              {Number(s.markedToday) > 0
+                ? `Your team is ${s.attendanceRate}% present today, with ${s.pendingLeaves} leave request${s.pendingLeaves === 1 ? '' : 's'} waiting for you.`
+                : `No attendance records yet. ${s.pendingLeaves} leave request${s.pendingLeaves === 1 ? '' : 's'} waiting for you.`}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -195,7 +197,7 @@ function ManagerDashboard({ data, user, refresh }) {
         <StatCard label="Present today" value={s.presentToday} sub={`${s.lateToday} late · ${s.remoteToday} remote · ${s.notMarked} yet to check in`} icon={Clock3} tone="emerald" />
         <StatCard label="Pending leave" value={s.pendingLeaves} sub={`${s.approvedLeaves} approved this month`} icon={CalendarDays} tone="amber" />
         {can('payroll.view_all') ? (
-          <StatCard label="Monthly payroll" value={fmtMoney(s.monthlyPayroll, true)} sub={`${s.payrollPaid} paid · ${s.payrollPending} pending payslips`} icon={Wallet} tone="violet" />
+          user?.role !== 'hr' && <StatCard label="Monthly payroll" value={fmtMoney(s.monthlyPayroll, true)} sub={`${s.payrollPaid} paid · ${s.payrollPending} pending payslips`} icon={Wallet} tone="violet" />
         ) : (
           <StatCard label="Departments" value={(data.departmentDistribution || []).length} sub="Teams across the organisation" icon={Users} tone="violet" />
         )}
@@ -244,8 +246,8 @@ function ManagerDashboard({ data, user, refresh }) {
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <p className="font-display text-[28px] font-extrabold leading-none text-ink-900">{s.attendanceRate}%</p>
-              <p className="mt-1 text-[10.5px] font-medium text-slate-400">{markedTotal} of {s.activeEmployees}</p>
+              <p className="font-display text-[28px] font-extrabold leading-none text-ink-900">{markedToday ? `${s.attendanceRate}%` : '— %'}</p>
+              <p className="mt-1 text-center text-[10.5px] font-medium text-slate-400">{markedToday ? `${markedToday} of ${s.activeEmployees}` : 'No attendance records yet'}</p>
             </div>
           </div>
           <div className="mt-4 space-y-2.5">
@@ -435,6 +437,7 @@ function EmployeeDashboard({ data, user }) {
   const [my, setMy] = useState(data.my);
   const [now, setNow] = useState(new Date());
   const [busy, setBusy] = useState(false);
+  const [clockOutConfirmOpen, setClockOutConfirmOpen] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -449,20 +452,31 @@ function EmployeeDashboard({ data, user }) {
   const firstName = user?.name?.split(' ')[0] || 'there';
   const employee = data.employee || {};
   const leave = my?.leave || {};
-  const attendanceRate = my?.attendanceRate ?? 0;
+  const attendanceRate = my?.attendanceRate;
+  const attendanceSummary = Number(my?.daysRecorded) === 0
+    ? 'No attendance records yet'
+    : Number(my?.eligibleWorkingDays) === 0
+      ? 'No eligible working days this month'
+      : `${my.attended} of ${my.eligibleWorkingDays} eligible days this month`;
 
-  const clock = async () => {
-    if (checkedIn && !window.confirm('Are you sure you want to clock out?')) return;
+  const submitClock = async (isClockingOut) => {
+    setClockOutConfirmOpen(false);
     setBusy(true);
     try {
-      const res = await api.post(checkedIn ? '/attendance/check-out' : '/attendance/check-in');
+      const res = await api.post(isClockingOut ? '/attendance/check-out' : '/attendance/check-in');
       setMy((prev) => ({ ...prev, today: res.record }));
-      toast.success(res.message);
+      if (isClockingOut) toast.compactSuccess(res.message, 'Clocked out');
+      else toast.success(res.message);
     } catch (err) {
       toast.error(err.message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const clock = () => {
+    if (checkedIn) setClockOutConfirmOpen(true);
+    else submitClock(false);
   };
 
   return (
@@ -502,11 +516,10 @@ function EmployeeDashboard({ data, user }) {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard label="Attendance rate" value={`${attendanceRate}%`} sub={`${my.attended} of ${my.daysRecorded} days this month`} icon={Clock3} tone="emerald" />
+      <section className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+        <StatCard label="Attendance rate" value={attendanceRate == null ? '— %' : `${attendanceRate}%`} sub={attendanceSummary} icon={Clock3} tone="emerald" />
         <StatCard label="Leave remaining" value={`${leave.annualRemaining ?? 0} days`} sub={`${leave.annualUsed ?? 0} used of ${leave.annualTotal ?? 24}`} icon={CalendarDays} tone="indigo" />
         <StatCard label="Pending requests" value={leave.pending ?? 0} sub="Awaiting approval" icon={CalendarPlus} tone="amber" />
-        <StatCard label="Latest payslip" value={my.latestPayroll ? fmtMoney(my.latestPayroll.net_pay, true) : '—'} sub={my.latestPayroll ? `${my.latestPayroll.month} · ${my.latestPayroll.status}` : 'No payslips yet'} icon={Wallet} tone="violet" />
       </section>
 
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -630,21 +643,25 @@ function EmployeeDashboard({ data, user }) {
               </div>
             </div>
           </div>
-          {my.latestPayroll && (
-            <div className="mt-5 rounded-2xl bg-gradient-to-br from-ink-900 to-brand-900 p-4 text-white">
-              <div className="flex items-center justify-between">
-                <p className="text-[10.5px] uppercase tracking-wider text-white/50">Latest payslip</p>
-                <Wallet size={15} className="text-brand-300" />
-              </div>
-              <p className="mt-2 font-display text-xl font-bold">{fmtMoney(my.latestPayroll.net_pay)}</p>
-              <p className="mt-0.5 text-[10.5px] text-white/50">{my.latestPayroll.month} · <span className="capitalize">{my.latestPayroll.status}</span></p>
-              <button onClick={() => navigate('/payroll')} className="mt-3 flex items-center gap-1 text-[11.5px] font-semibold text-brand-300 hover:text-brand-200">
-                View payslip <ArrowRight size={12} />
-              </button>
-            </div>
-          )}
         </Card>
       </section>
+
+      <Modal
+        open={clockOutConfirmOpen}
+        onClose={() => !busy && setClockOutConfirmOpen(false)}
+        title="Clock out for today?"
+        subtitle="This will record your end time."
+        size="sm"
+        icon={LogOut}
+        footer={
+          <>
+            <Button variant="secondary" disabled={busy} onClick={() => setClockOutConfirmOpen(false)}>Cancel</Button>
+            <Button variant="danger" loading={busy} icon={LogOut} onClick={() => submitClock(true)}>Clock out</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">Are you sure you want to finish your workday?</p>
+      </Modal>
     </div>
   );
 }

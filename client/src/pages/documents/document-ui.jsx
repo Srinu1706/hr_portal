@@ -128,7 +128,7 @@ const EMPTY_FORM = {
   description: '',
 };
 
-export function UploadDocumentModal({ open, onClose, onSaved, employees = [], categories = [], fixedEmployeeId = null, defaultCategoryId = '' }) {
+export function UploadDocumentModal({ open, onClose, onSaved, employees = [], categories = [], fixedEmployeeId = null, defaultCategoryId = '', showDateFields = true }) {
   const toast = useToast();
   const [form, setForm] = useState(EMPTY_FORM);
   const [file, setFile] = useState(null);
@@ -162,16 +162,18 @@ export function UploadDocumentModal({ open, onClose, onSaved, employees = [], ca
     if (!form.employeeId) return setError('Choose the employee this document belongs to.');
     if (!form.categoryId) return setError('Choose a document category.');
     if (!file) return setError('Select a file to upload.');
-    if (selectedCategory?.requires_expiry && !form.expiryDate) return setError('This document type requires an expiry date.');
-    if (form.issueDate && form.expiryDate && form.expiryDate < form.issueDate) return setError('Expiry date cannot be before the issue date.');
+    if (showDateFields && selectedCategory?.requires_expiry && !form.expiryDate) return setError('This document type requires an expiry date.');
+    if (showDateFields && form.issueDate && form.expiryDate && form.expiryDate < form.issueDate) return setError('Expiry date cannot be before the issue date.');
 
     const fd = new FormData();
     fd.append('employeeId', form.employeeId);
     fd.append('categoryId', form.categoryId);
     fd.append('name', form.name.trim() || file.name);
     fd.append('documentNumber', form.documentNumber);
-    fd.append('issueDate', form.issueDate);
-    fd.append('expiryDate', form.expiryDate);
+    if (showDateFields) {
+      fd.append('issueDate', form.issueDate);
+      fd.append('expiryDate', form.expiryDate);
+    }
     fd.append('description', form.description);
     fd.append('file', file);
 
@@ -272,15 +274,17 @@ export function UploadDocumentModal({ open, onClose, onSaved, employees = [], ca
 
         <Input label="Document title" value={form.name} maxLength={200} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Aadhaar Card" />
         <Input label="Document number (optional)" value={form.documentNumber} maxLength={120} onChange={(e) => update('documentNumber', e.target.value)} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input label="Issue date (optional)" type="date" value={form.issueDate} onChange={(e) => update('issueDate', e.target.value)} />
-          <Input
-            label={selectedCategory?.requires_expiry ? 'Expiry date *' : 'Expiry date (optional)'}
-            type="date"
-            value={form.expiryDate}
-            onChange={(e) => update('expiryDate', e.target.value)}
-          />
-        </div>
+        {showDateFields && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Issue date (optional)" type="date" value={form.issueDate} onChange={(e) => update('issueDate', e.target.value)} />
+            <Input
+              label={selectedCategory?.requires_expiry ? 'Expiry date *' : 'Expiry date (optional)'}
+              type="date"
+              value={form.expiryDate}
+              onChange={(e) => update('expiryDate', e.target.value)}
+            />
+          </div>
+        )}
         <Textarea label="Notes (optional)" rows={2} maxLength={2000} value={form.description} onChange={(e) => update('description', e.target.value)} />
       </div>
     </Modal>

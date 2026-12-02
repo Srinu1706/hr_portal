@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, fmtDate, fmtDateRange, todayISO } from '../lib/api';
+import { calculateLeaveUsageTotal, reachesLeaveThreshold } from '../lib/leave-threshold';
 import {
   Avatar,
   Badge,
@@ -309,6 +310,18 @@ function EmployeeLeaves({ user }) {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') setRefreshKey((key) => key + 1);
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const refreshInterval = window.setInterval(refreshWhenVisible, 30_000);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.clearInterval(refreshInterval);
+    };
+  }, []);
+
   const balance = data.balance || {};
   const rows = data.data || [];
 
@@ -344,7 +357,7 @@ function EmployeeLeaves({ user }) {
               <p className="mt-1 font-display text-[30px] font-extrabold leading-none text-ink-900">
                 {balance.annualRemaining ?? 0} <span className="text-[15px] font-semibold text-slate-400">days left</span>
               </p>
-              <p className="mt-1.5 text-[11.5px] text-slate-400">{balance.annualUsed ?? 0} of {balance.annualTotal ?? 24} days used in {new Date().getFullYear()}</p>
+              <p className="mt-1.5 text-[11.5px] text-slate-400">{balance.annualUsed ?? 0} of {balance.annualTotal ?? 24} days used in {balance.cumulativeYear ?? new Date().getFullYear()}</p>
             </div>
             <div className="w-24">
               <div className="relative h-24 w-24 rounded-full" style={{ background: `conic-gradient(#6366f1 ${((balance.annualRemaining || 0) / (balance.annualTotal || 24)) * 360}deg, #eef1f6 0deg)` }}>
@@ -416,7 +429,13 @@ function EmployeeLeaves({ user }) {
         )}
       </Card>
 
-      <LeaveForm open={formOpen} onClose={() => setFormOpen(false)} onSaved={() => { setFormOpen(false); setRefreshKey((k) => k + 1); }} />
+      <LeaveForm
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => { setFormOpen(false); setRefreshKey((k) => k + 1); }}
+        cumulativeDays={balance.cumulativeDays ?? 0}
+        cumulativeYear={balance.cumulativeYear ?? new Date().getFullYear()}
+      />
     </div>
   );
 }
@@ -424,16 +443,18 @@ function EmployeeLeaves({ user }) {
 /* ------------------------------------------------------------------ */
 /*  Leave form                                                         */
 /* ------------------------------------------------------------------ */
-function LeaveForm({ open, onClose, onSaved, manager = false }) {
+function LeaveForm({ open, onClose, onSaved, manager = false, cumulativeDays = 0, cumulativeYear = new Date().getFullYear() }) {
   const toast = useToast();
   const [form, setForm] = useState({ employeeId: '', type: 'annual', startDate: todayISO(), endDate: todayISO(), reason: '' });
   const [employees, setEmployees] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [thresholdConfirmation, setThresholdConfirmation] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setThresholdConfirmation(false);
     setForm({ employeeId: '', type: 'annual', startDate: todayISO(), endDate: todayISO(), reason: '' });
     if (manager) api.get('/employees/options').then((d) => setEmployees(d.data || [])).catch(() => {});
   }, [open, manager]);
@@ -443,14 +464,16 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
     const d = Math.round((new Date(form.endDate) - new Date(form.startDate)) / 86400000) + 1;
     return d > 0 ? d : 0;
   }, [form.startDate, form.endDate]);
+  const resultingLeaveTotal = calculateLeaveUsageTotal(
+    form.startDate,
+    form.endDate,
+    cumulativeDays,
+    cumulativeYear
+  );
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const submit = async () => {
-    if (!form.startDate || !form.endDate) { setError('Please choose your dates.'); return; }
-    if (new Date(form.endDate) < new Date(form.startDate)) { setError('End date cannot be before the start date.'); return; }
-    if (manager && !form.employeeId) { setError('Please choose an employee.'); return; }
-    if (!form.reason.trim()) { setError('Please provide a reason for your leave request.'); return; }
+  const saveRequest = async () => {
     setSaving(true);
     try {
       await api.post('/leaves', {
@@ -469,17 +492,46 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
     }
   };
 
+  const submit = async () => {
+    if (!form.startDate || !form.endDate) { setError('Please choose your dates.'); return; }
+    if (new Date(form.endDate) < new Date(form.startDate)) { setError('End date cannot be before the start date.'); return; }
+    if (manager && !form.employeeId) { setError('Please choose an employee.'); return; }
+    if (!form.reason.trim()) { setError('Please provide a reason for your leave request.'); return; }
+    if (!manager && reachesLeaveThreshold(form.startDate, form.endDate, cumulativeDays, cumulativeYear)) {
+      setThresholdConfirmation(true);
+      return;
+    }
+    await saveRequest();
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={manager ? 'New leave request' : 'Request time off'}
-      subtitle={manager ? 'Submit a request on behalf of a team member.' : 'Tell us when you need a break — we’ll handle the rest.'}
+      title={thresholdConfirmation ? 'Leave usage reminder' : manager ? 'New leave request' : 'Request time off'}
+      subtitle={thresholdConfirmation ? `Your approved and pending leave total for ${cumulativeYear} is at or above the 3-day reminder threshold.` : manager ? 'Submit a request on behalf of a team member.' : 'Tell us when you need a break — we’ll handle the rest.'}
       icon={CalendarPlus}
       size="md"
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={saving}>Submit request</Button></>}
+      footer={thresholdConfirmation ? (
+        <>
+          <Button variant="secondary" onClick={() => setThresholdConfirmation(false)}>Back</Button>
+          <Button variant="primary" onClick={saveRequest} loading={saving}>Continue</Button>
+        </>
+      ) : (
+        <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={saving}>Submit request</Button></>
+      )}
     >
-      <div className="space-y-4">
+      {thresholdConfirmation ? (
+        <div className="space-y-3">
+          {error && <div className="rounded-xl bg-rose-50 px-4 py-3 text-[12.5px] font-medium text-rose-600">{error}</div>}
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-[13px] font-semibold text-amber-900">Please confirm this leave request</p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-amber-800">
+              Your approved and pending leave requests currently total {cumulativeDays} day{Number(cumulativeDays) === 1 ? '' : 's'} in {cumulativeYear}. {Number(form.startDate.slice(0, 4)) === Number(cumulativeYear) ? `This request will bring your total to ${resultingLeaveTotal} day${resultingLeaveTotal === 1 ? '' : 's'}.` : `This request starts in ${form.startDate.slice(0, 4)}, so your total for ${cumulativeYear} will remain ${resultingLeaveTotal} day${resultingLeaveTotal === 1 ? '' : 's'}.`}
+            </p>
+          </div>
+        </div>
+      ) : <div className="space-y-4">
         {error && <div className="rounded-xl bg-rose-50 px-4 py-3 text-[12.5px] font-medium text-rose-600">{error}</div>}
         {manager && (
           <EmployeePicker
@@ -523,7 +575,7 @@ function LeaveForm({ open, onClose, onSaved, manager = false }) {
         <Field label="Reason" required hint="Required — briefly explain your time off." htmlFor="leave-reason">
           <textarea id="leave-reason" name="reason" required className="input min-h-[90px] resize-y" value={form.reason} onChange={set('reason')} placeholder="A little context about your time off…" />
         </Field>
-      </div>
+      </div>}
     </Modal>
   );
 }

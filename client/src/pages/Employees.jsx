@@ -895,7 +895,17 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { label: 'Attendance', value: `${att.attended}/${att.days}`, sub: 'days this month', icon: Clock3, tone: 'text-emerald-600 bg-emerald-50' },
+              {
+                label: 'Attendance rate',
+                value: att.attendanceRate == null ? '— %' : `${att.attendanceRate}%`,
+                sub: Number(att.daysRecorded) === 0
+                  ? 'No attendance records yet'
+                  : Number(att.eligibleWorkingDays) === 0
+                    ? 'No eligible working days this month'
+                    : `${att.attended} of ${att.eligibleWorkingDays} eligible days this month`,
+                icon: Clock3,
+                tone: 'text-emerald-600 bg-emerald-50',
+              },
               { label: 'Avg. hours', value: `${att.avg_hours}h`, sub: 'per working day', icon: BriefcaseBusiness, tone: 'text-brand-600 bg-brand-50' },
               { label: 'Annual salary', value: fmtMoney(emp.salary, true), sub: emp.employment_type, icon: Wallet, tone: 'text-violet-600 bg-violet-50' },
               { label: 'Tenure', value: `${Math.max(0, Math.floor((new Date() - new Date(emp.join_date)) / 31557600000))}y`, sub: `since ${fmtDate(emp.join_date, { month: 'short', year: 'numeric' })}`, icon: CalendarDays, tone: 'text-amber-600 bg-amber-50' },
