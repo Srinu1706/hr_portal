@@ -42,14 +42,36 @@ const nonNegative = (value) => {
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(0, money(number)) : 0;
 };
-const absencePenalty = () => 0;
+const absencePenalty = ({
+  monthlyNetSalary = 0,
+  lopDays = 0,
+  calendarDays = 30,
+  lopPercent = 0,
+} = {}) => {
+  const monthlyNet = nonNegative(monthlyNetSalary);
+  const days = Number(calendarDays);
+  const divisor = Number.isFinite(days) && days > 0 ? days : 30;
+  const lop = nonNegative(lopDays);
+  const dailySalary = monthlyNet / divisor;
+  const fullDayDeduction = money(dailySalary * lop);
+  const percentagePenalty = money(fullDayDeduction * (nonNegative(lopPercent) / 100));
+  return {
+    fullDayDeduction,
+    percentagePenalty,
+    total: money(fullDayDeduction + percentagePenalty),
+  };
+};
 
 export const calculatePayroll = ({
   annualSalary = 0,
   prorationFactor = 1,
   lopDays = 0,
+  calendarDays = 30,
+  lopPercent = 0,
   components = {},
   pfEnabled = false,
+  pfRate = 12,
+  pfBasis = 'monthly-capped',
   esiEnabled = false,
   professionalTax = 0,
   tds = 0,
@@ -70,9 +92,22 @@ export const calculatePayroll = ({
   const overtime = money(nonNegative(components.overtime));
   const gross = money(basic + hra + specialAllowance + otherAllowance + bonus + incentives + overtime);
 
-  const pf = pfEnabled ? money(Math.min(basic, 15000) * 0.12) : 0;
+  const pfAnnual = pfEnabled
+    ? money(nonNegative(annualSalary) * (nonNegative(pfRate) / 100))
+    : 0;
+  const pf = pfEnabled
+    ? (pfBasis === 'monthly-capped'
+      ? money(Math.min(basic, 15000) * (nonNegative(pfRate) / 100))
+      : money(pfAnnual / 12))
+    : 0;
   const esi = esiEnabled && gross <= 21000 ? money(gross * 0.0075) : 0;
-  const lop = absencePenalty(annualSalary, lopDays);
+  const lopCalculation = absencePenalty({
+    monthlyNetSalary: money(gross - pf - nonNegative(professionalTax)),
+    lopDays,
+    calendarDays,
+    lopPercent,
+  });
+  const lop = lopCalculation.total;
   const deductions = money(
     pf + esi + nonNegative(professionalTax) + nonNegative(tds) + lop +
     nonNegative(loanDeduction) + nonNegative(otherDeduction)
@@ -257,7 +292,8 @@ export function assessAttendanceForPeriod({
   leaveRows = [],
   holidays = new Set(),
 }) {
-  const fullWorkingDays = datesInRange(first, last).filter((date) =>
+  const fullCalendarDays = datesInRange(first, last);
+  const fullWorkingDays = fullCalendarDays.filter((date) =>
     isWorkingDay(new Date(`${date}T00:00:00`))
   );
   const joinDate = normalizeDate(employee.join_date);
@@ -267,15 +303,9 @@ export function assessAttendanceForPeriod({
     : last;
   const throughDate = cutoff < employmentEnd ? cutoff : employmentEnd;
   const end = throughDate < last ? throughDate : last;
-  const scheduledDays = start <= end
-    ? datesInRange(start, end).filter((date) =>
-      isWorkingDay(new Date(`${date}T00:00:00`)) && !holidays.has(date)
-    )
-    : [];
+  const scheduledDays = start <= end ? datesInRange(start, end) : [];
   const publicHolidayDays = start <= end
-    ? datesInRange(start, end).filter((date) =>
-      isWorkingDay(new Date(`${date}T00:00:00`)) && holidays.has(date)
-    ).length
+    ? scheduledDays.filter((date) => holidays.has(date)).length
     : 0;
   const attendanceByDate = new Map(
     attendanceRows.map((row) => [normalizeDate(row.date), row.status])
@@ -299,7 +329,7 @@ export function assessAttendanceForPeriod({
       .sort()
   );
 
-  let payableDays = publicHolidayDays;
+  let payableDays = 0;
   let presentDays = 0;
   let absentDays = 0;
   let lopDays = 0;
@@ -308,7 +338,13 @@ export function assessAttendanceForPeriod({
   const unresolvedDates = [];
 
   for (const date of scheduledDays) {
-    if (paidLeaveDates.has(date)) {
+    const weekday = new Date(`${date}T00:00:00`).getDay();
+    const isWeeklyOff = weekday === 0 || weekday === 6;
+    if (isWeeklyOff) {
+      payableDays += 1;
+    } else if (holidays.has(date)) {
+      payableDays += 1;
+    } else if (paidLeaveDates.has(date)) {
       payableDays += 1;
       paidLeaveDays += 1;
     } else if (unpaidLeaveDates.has(date)) {
@@ -334,6 +370,7 @@ export function assessAttendanceForPeriod({
 
   return {
     totalWorkingDays: fullWorkingDays.length,
+    totalCalendarDays: fullCalendarDays.length,
     scheduledEmploymentDays: scheduledDays.length,
     publicHolidayDays,
     payableDays,
@@ -343,7 +380,7 @@ export function assessAttendanceForPeriod({
     paidLeaveDays,
     lopLeaveDays,
     unresolvedDates,
-    earningsRatio: fullWorkingDays.length ? payableDays / fullWorkingDays.length : 0,
+    earningsRatio: fullCalendarDays.length ? payableDays / fullCalendarDays.length : 0,
   };
 }
 
@@ -353,6 +390,30 @@ async function holidayDates(first, last, db = pool) {
     [first, last],
   );
   return new Set(rows.map((row) => normalizeDate(row.holiday_date)));
+}
+
+const PAYROLL_SETTING_DEFAULTS = {
+  pf_rate: 12,
+  pf_basis: 'annual',
+  professional_tax: 200,
+  lop_percent: 0,
+};
+
+async function payrollSettings(db = pool) {
+  try {
+    const [rows] = await db.query(
+      'SELECT setting_key, setting_value FROM payroll_settings'
+    );
+    const configured = Object.fromEntries(
+      rows.map((row) => [row.setting_key, row.setting_value])
+    );
+    return { ...PAYROLL_SETTING_DEFAULTS, ...configured };
+  } catch (err) {
+    if (['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) {
+      return { ...PAYROLL_SETTING_DEFAULTS };
+    }
+    throw err;
+  }
 }
 
 async function employeeAttendance(db, employeeId, first, last) {
@@ -396,6 +457,60 @@ router.get(
       employees,
       count: employees.length,
     });
+  })
+);
+
+router.get(
+  '/settings',
+  requirePermission('payroll.manage'),
+  asyncHandler(async (req, res) => {
+    res.json({ settings: await payrollSettings() });
+  })
+);
+
+router.patch(
+  '/settings',
+  requirePermission('payroll.manage'),
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const updates = {
+      pf_rate: body.pf_rate,
+      pf_basis: body.pf_basis,
+      professional_tax: body.professional_tax,
+      lop_percent: body.lop_percent,
+    };
+    const allowedBasis = new Set(['annual', 'monthly-capped']);
+    const pfRate = Number(updates.pf_rate);
+    const professionalTax = Number(updates.professional_tax);
+    const lopPercent = Number(updates.lop_percent);
+    if (!Number.isFinite(pfRate) || pfRate < 0 || pfRate > 100)
+      throw new ApiError(400, 'PF rate must be between 0 and 100.');
+    if (!allowedBasis.has(String(updates.pf_basis)))
+      throw new ApiError(400, 'Choose a valid PF calculation basis.');
+    if (!Number.isFinite(professionalTax) || professionalTax < 0)
+      throw new ApiError(400, 'Professional tax must be a non-negative amount.');
+    if (!Number.isFinite(lopPercent) || lopPercent < 0 || lopPercent > 100)
+      throw new ApiError(400, 'LOP percentage must be between 0 and 100.');
+
+    const entries = [
+      ['pf_rate', String(pfRate)],
+      ['pf_basis', String(updates.pf_basis)],
+      ['professional_tax', String(money(professionalTax))],
+      ['lop_percent', String(money(lopPercent))],
+    ];
+    for (const [key, value] of entries) {
+      await pool.query(
+        `INSERT INTO payroll_settings (setting_key, setting_value)
+         VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`,
+        [key, value]
+      );
+    }
+    await audit(req, {
+      action: 'payroll.settings.update',
+      entity: 'payroll_settings',
+      details: { keys: entries.map(([key]) => key) },
+    });
+    res.json({ message: 'Payroll settings saved.', settings: await payrollSettings() });
   })
 );
 
@@ -607,9 +722,10 @@ router.post(
       : employees;
     if (!selected.length) throw new ApiError(400, 'No eligible employees found for that month.');
 
-    const [holidays, resignationEndDates] = await Promise.all([
+    const [holidays, resignationEndDates, settings] = await Promise.all([
       holidayDates(first, last),
       approvedResignationEndDates(selected.map((employee) => employee.id)),
+      payrollSettings(),
     ]);
 
     const conn = await pool.getConnection();
@@ -659,17 +775,29 @@ router.post(
           holidays,
         });
         const fullMonthlyBasic = nonNegative(employee.salary) / 12;
-        const pfEnabled = fullMonthlyBasic > 0 && fullMonthlyBasic <= 15000;
+        const pfRate = nonNegative(settings.pf_rate);
+        const pfBasis = String(settings.pf_basis || 'annual');
+        const professionalTax = nonNegative(settings.professional_tax);
+        const lopPercent = nonNegative(settings.lop_percent);
+        const pfEnabled = pfRate > 0;
         const esiEnabled = fullMonthlyBasic <= 21000;
+        const calendarDays = new Date(
+          Number(month.slice(0, 4)),
+          Number(month.slice(5, 7)),
+          0
+        ).getDate();
         const calculation = calculatePayroll({
           annualSalary: employee.salary,
-          prorationFactor: summary.totalWorkingDays
-            ? (summary.payableDays + summary.unresolvedDates.length) / summary.totalWorkingDays
-            : summary.earningsRatio,
+          prorationFactor: 1,
           lopDays: summary.lopDays,
           components: {},
           pfEnabled,
+          pfRate,
+          pfBasis,
           esiEnabled,
+          professionalTax,
+          lopPercent,
+          calendarDays,
         });
         const lopDeduction = calculation.lop;
         const deductions = calculation.deductions;
@@ -849,7 +977,14 @@ router.post(
       const loanDeduction = nonNegative(payroll.loan_deduction);
       const otherDeduction = nonNegative(payroll.other_deduction);
       const nonLopDeductions = money(pf + esi + professionalTax + tds + loanDeduction + otherDeduction);
-      const lop = absencePenalty(payroll.salary_snapshot, summary.lopDays);
+      const [lopYear, lopMonth] = payroll.month.split('-').map(Number);
+      const lopCalendarDays = new Date(lopYear, lopMonth, 0).getDate();
+      const lop = absencePenalty({
+        monthlyNetSalary: money(gross - nonLopDeductions),
+        lopDays: summary.lopDays,
+        calendarDays: lopCalendarDays,
+        lopPercent: nonNegative(payroll.lop_percent),
+      }).total;
       const deductions = money(nonLopDeductions + lop);
       const net = money(gross - deductions);
       if (net < 0) throw new ApiError(400, 'Net salary cannot be negative.');
@@ -951,7 +1086,14 @@ router.patch(
     const otherDeduction = nonNegative(body.other_deduction ?? rows[0].other_deduction);
     const gross = money(basic + hra + specialAllowance + otherAllowance + bonus + incentives + overtime);
     const nonLopDeductions = money(pf + esi + professionalTax + tds + loanDeduction + otherDeduction);
-    const lop = absencePenalty(rows[0].salary_snapshot, lopDays);
+    const [lopYear, lopMonth] = String(rows[0].month || '').split('-').map(Number);
+    const lopCalendarDays = new Date(lopYear, lopMonth, 0).getDate();
+    const lop = absencePenalty({
+      monthlyNetSalary: money(gross - nonLopDeductions),
+      lopDays,
+      calendarDays: lopCalendarDays,
+      lopPercent,
+    }).total;
     const deductions = money(nonLopDeductions + lop);
     const net = money(gross - deductions);
     if (net < 0) throw new ApiError(400, 'Net salary cannot be negative.');
@@ -981,15 +1123,11 @@ router.patch(
 
 router.patch(
   '/:id/approve',
-  requirePermission('payroll.manage'),
+  requireAnyPermission('payroll.approve', 'payroll.manage'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const [rows] = await pool.query('SELECT * FROM hrm_payroll WHERE id = ? AND status = ?', [id, 'draft']);
     if (!rows[0]) throw new ApiError(404, 'Draft payslip not found.');
-    if (Number(rows[0].unresolved_attendance_days) > 0)
-      throw new ApiError(400, 'Resolve missing attendance and recalculate payroll before approval.');
-    if (Number(rows[0].attendance_review_required) > 0)
-      throw new ApiError(400, 'Resolve payroll review items and recalculate before approval.');
     const { last } = monthRange(rows[0].month);
     if (last >= await organizationToday())
       throw new ApiError(400, 'Payroll can only be approved after the selected month has completed.');
@@ -1021,7 +1159,11 @@ router.patch(
       action: 'payroll.approve',
       entity: 'payroll',
       entityId: id,
-      details: { month: rows[0].month },
+      details: {
+        month: rows[0].month,
+        unresolvedAttendanceDays: Number(rows[0].unresolved_attendance_days || 0),
+        attendanceReviewRequired: Boolean(rows[0].attendance_review_required),
+      },
     });
     res.json({ message: 'Payroll approved.' });
   })

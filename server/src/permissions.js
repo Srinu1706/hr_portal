@@ -71,6 +71,7 @@ export const PERMISSIONS = [
   // Finance
   { key: 'payroll.view_all', label: 'View all payroll', module: 'Finance', description: 'View company payroll and payslips.' },
   { key: 'payroll.manage', label: 'Manage payroll', module: 'Finance', description: 'Generate payroll and mark payslips paid.' },
+  { key: 'payroll.approve', label: 'Approve payroll', module: 'Finance', description: 'Approve reviewed payroll drafts after month-end.' },
   { key: 'payroll.self', label: 'Own payslips', module: 'Finance', description: 'View and print personal payslips.' },
 
   // Expenses
@@ -205,6 +206,8 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'departments.manage',
     'attendance.view_all',
     'leaves.view_all',
+    'payroll.view_all',
+    'payroll.approve',
     'operations.manage',
     'expenses.dashboard',
     'expenses.self',
@@ -245,6 +248,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'leaves.manage',
     'payroll.view_all',
     'payroll.manage',
+    'payroll.approve',
     'expenses.dashboard',
     'expenses.self',
     'expenses.view_all',

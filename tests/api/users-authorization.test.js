@@ -122,6 +122,12 @@ describe('user management role authorization', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.administration).not.toContain('documents.manage');
   });
 
+  it('grants Administration payroll viewing and approval without payroll management', () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).toContain('payroll.view_all');
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).toContain('payroll.approve');
+    expect(DEFAULT_ROLE_PERMISSIONS.administration).not.toContain('payroll.manage');
+  });
+
   it('blocks HR from promoting their own account to super_admin', async () => {
     const token = await tokenFor('hr');
 

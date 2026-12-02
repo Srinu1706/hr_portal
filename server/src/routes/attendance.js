@@ -87,10 +87,14 @@ router.get(
     }
 
     let rangeLabel;
+    let rangeFirst;
+    let rangeLast;
     if (date) {
       where.push('a.date = ?');
       params.push(date);
       rangeLabel = date;
+      rangeFirst = date;
+      rangeLast = date;
     } else {
       const m = month || isoDate().slice(0, 7);
       const [y, mo] = m.split('-').map(Number);
@@ -99,6 +103,8 @@ router.get(
       where.push('a.date BETWEEN ? AND ?');
       params.push(first, last);
       rangeLabel = m;
+      rangeFirst = first;
+      rangeLast = last;
     }
 
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -121,7 +127,17 @@ router.get(
       { total: 0, present: 0, late: 0, remote: 0, absent: 0, 'half-day': 0 }
     );
 
-    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate });
+    let holidayRows = [];
+    try {
+      [holidayRows] = await pool.query(
+        'SELECT holiday_date FROM hrm_public_holidays WHERE holiday_date BETWEEN ? AND ?',
+        [rangeFirst, rangeLast]
+      );
+    } catch (err) {
+      if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) throw err;
+    }
+    const holidays = holidayRows.map((row) => String(row.holiday_date).slice(0, 10));
+    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate, holidays });
   })
 );
 

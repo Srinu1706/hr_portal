@@ -366,6 +366,31 @@ describe('Backend five-role API permission matrix', () => {
     expect(response.status).toBe(allowed ? 200 : 403);
   });
 
+  it.each(['administration', 'super_admin', 'hr'])(
+    'allows %s to access payroll approval',
+    async (role) => {
+      const token = await tokenFor(role);
+      const response = await request(app)
+        .patch('/api/payroll/999/approve')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(404);
+      expect(response.body.message).toMatch(/Draft payslip not found/);
+    }
+  );
+
+  it.each(['ceo', 'employee', 'custom'])(
+    'does not allow %s to access payroll approval',
+    async (role) => {
+      const token = await tokenFor(role);
+      const response = await request(app)
+        .patch('/api/payroll/999/approve')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+    }
+  );
+
   it('allows employees to read only their own employee profile', async () => {
     const token = await tokenFor('employee');
     const own = await request(app).get('/api/employees/1005').set('Authorization', `Bearer ${token}`);

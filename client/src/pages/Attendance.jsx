@@ -39,6 +39,7 @@ const CALENDAR_STATUS_COLORS = {
   absent: '#DC2626',
   saturday: '#3B82F6',
   sunday: '#8B5CF6',
+  holiday: '#F59E0B',
   future: '#E5E7EB',
 };
 
@@ -230,6 +231,7 @@ function EmployeeAttendance({ user }) {
   const [today, setToday] = useState(null);
   const [rows, setRows] = useState([]);
   const [employeeStartDate, setEmployeeStartDate] = useState(null);
+  const [holidays, setHolidays] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(new Date());
@@ -250,6 +252,7 @@ function EmployeeAttendance({ user }) {
       setToday(t.record);
       setRows(list.data || []);
       setEmployeeStartDate(list.employeeStartDate || null);
+      setHolidays(list.holidays || []);
       setPage(1);
     } catch (err) {
       toast.error(err.message);
@@ -279,8 +282,8 @@ function EmployeeAttendance({ user }) {
   };
 
   const calendarCells = useMemo(
-    () => buildAttendanceCalendar(month, rows, todayISO(), employeeStartDate),
-    [month, rows, employeeStartDate, now]
+    () => buildAttendanceCalendar(month, rows, todayISO(), employeeStartDate, holidays),
+    [month, rows, employeeStartDate, holidays, now]
   );
   const calendarRows = useMemo(() => {
     const result = [];
@@ -460,6 +463,7 @@ function EmployeeAttendance({ user }) {
             ['Absent', CALENDAR_STATUS_COLORS.absent],
             ['Saturday', CALENDAR_STATUS_COLORS.saturday],
             ['Sunday', CALENDAR_STATUS_COLORS.sunday],
+            ['Holiday', CALENDAR_STATUS_COLORS.holiday],
             ['Future working day', CALENDAR_STATUS_COLORS.future],
           ].map(([label, color]) => (
             <span key={label} className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500 sm:text-[11px]">
