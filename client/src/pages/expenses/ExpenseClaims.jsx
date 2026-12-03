@@ -127,6 +127,14 @@ export default function ExpenseClaims() {
           <p className="mt-1 text-[13px] text-slate-500">Every claim, receipt and decision across the organisation.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <SearchInput
+            id="claims-search"
+            name="search"
+            value={filters.search}
+            onChange={(v) => update('search', v)}
+            placeholder="Search by employee name…"
+            className="w-full sm:w-64"
+          />
           <Button variant="secondary" icon={SlidersHorizontal} onClick={() => setShowFilters((v) => !v)}>
             {showFilters ? 'Hide filters' : 'Filters'}
           </Button>
@@ -137,7 +145,6 @@ export default function ExpenseClaims() {
       {showFilters && (
         <Card className="p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <SearchInput value={filters.search} onChange={(v) => update('search', v)} placeholder="Search employee, claim ID…" />
             <Select id="claims-status" name="status" aria-label="Approval status" className="py-2 text-[12.5px]" value={filters.status} onChange={(e) => update('status', e.target.value)}>
               <option value="">All approval statuses</option>
               {Object.entries(EXPENSE_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
