@@ -66,5 +66,5 @@ export const DEFAULT_ANNOUNCEMENT_AUDIENCES = ['everyone', 'roles', 'department'
  * application account cannot alter tables. Bits: employee=1, hr=2,
  * administration=4, ceo=8, super_admin=16. The column is only read as a mask
  * when `audience = 'roles'`; department announcements still store a real
- * department id there.
+ * department id 
  */
