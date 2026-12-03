@@ -26,6 +26,10 @@ const employee = {
 };
 let attendance;
 let checkoutRaces;
+<<<<<<< HEAD
+=======
+let databaseDateTime;
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-attendance-tests-only-secret';
@@ -42,10 +46,20 @@ beforeEach(() => {
     work_hours: 0,
   };
   checkoutRaces = false;
+<<<<<<< HEAD
+=======
+  databaseDateTime = null;
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   poolQuery.mockReset();
   poolQuery.mockImplementation(async (sql, params = []) => {
     const query = String(sql).replace(/\s+/g, ' ').trim();
 
+<<<<<<< HEAD
+=======
+    if (query.startsWith('SELECT DATE_FORMAT(CURDATE(),')) {
+      return [databaseDateTime ? [databaseDateTime] : [], []];
+    }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (query.startsWith('SELECT * FROM hrm_users WHERE email = ?')) return [[employee], []];
     if (query.startsWith('SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login FROM hrm_users WHERE id = ?')) {
       return [[employee], []];
@@ -57,6 +71,27 @@ beforeEach(() => {
     if (query === 'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
       return [attendance ? [{ ...attendance }] : [], []];
     }
+<<<<<<< HEAD
+=======
+    if (query === 'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?') {
+      return [attendance ? [{ id: attendance.id }] : [], []];
+    }
+    if (query.startsWith('INSERT INTO hrm_attendance (employee_id, date, check_in, status, work_hours)')) {
+      attendance = {
+        id: 81,
+        employee_id: params[0],
+        date: params[1],
+        check_in: params[2],
+        check_out: null,
+        status: params[3],
+        work_hours: params[4],
+      };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (query.startsWith('SELECT a.*, e.first_name') && query.includes('WHERE a.employee_id = ? AND a.date = ?')) {
+      return [attendance ? [{ ...attendance }] : [], []];
+    }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (query.startsWith('UPDATE hrm_attendance SET check_out = ?, work_hours = ?')) {
       if (checkoutRaces) {
         attendance.check_out = '11:00:00';
@@ -85,6 +120,27 @@ async function loginAsEmployee() {
 }
 
 describe('attendance check-out', () => {
+<<<<<<< HEAD
+=======
+  it('records check-in using the application clock, not the database server clock', async () => {
+    const token = await loginAsEmployee();
+    attendance = null;
+    databaseDateTime = { today: '2000-01-01', now: '01:02:03' };
+    const startedAt = Date.now();
+
+    const response = await request(app)
+      .post('/api/attendance/check-in')
+      .set('Authorization', `Bearer ${token}`);
+
+    const finishedAt = Date.now();
+    expect(response.status).toBe(201);
+    const recordedAt = new Date(`${response.body.record.date}T${response.body.record.check_in}`).getTime();
+    expect(recordedAt).toBeGreaterThanOrEqual(startedAt - 1000);
+    expect(recordedAt).toBeLessThanOrEqual(finishedAt + 1000);
+    expect(poolQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT DATE_FORMAT(CURDATE(),'))).toBe(false);
+  });
+
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   it('rejects manually marked attendance without a check-in', async () => {
     const token = await loginAsEmployee();
     attendance.check_in = null;

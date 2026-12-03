@@ -1,7 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import pool from '../db.js';
+<<<<<<< HEAD
 import { asyncHandler, ApiError } from '../utils.js';
+=======
+import { asyncHandler, ApiError, isoDate } from '../utils.js';
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
 import {
@@ -12,6 +16,10 @@ import {
 } from '../services/employees.js';
 import { isKnownRole } from '../permissions.js';
 import { validateEmployeeInput } from '../validators/employee.js';
+<<<<<<< HEAD
+=======
+import { calculateAttendanceMetrics } from '../attendance-metrics.js';
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 const router = Router();
 router.use(authenticate);
@@ -81,7 +89,12 @@ router.get(
              COALESCE(SUM(status = 'active'), 0) AS active,
              COALESCE(SUM(status = 'on-leave'), 0) AS on_leave,
              COALESCE(SUM(status = 'probation'), 0) AS probation,
+<<<<<<< HEAD
              COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0) AS new_this_month
+=======
+             COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND join_date <= CURDATE()
+                          AND join_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH)), 0) AS new_this_month
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       FROM hrm_employees
     `);
 
@@ -107,6 +120,7 @@ router.get(
       `SELECT * FROM hrm_attendance WHERE employee_id = ? ORDER BY date DESC LIMIT 8`,
       [id]
     );
+<<<<<<< HEAD
     const [[attStats]] = await pool.query(
       `SELECT COUNT(*) AS days,
               COALESCE(SUM(status IN ('present','late','remote','half-day')), 0) AS attended,
@@ -117,6 +131,54 @@ router.get(
        WHERE employee_id = ? AND date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`,
       [id]
     );
+=======
+    const periodEnd = isoDate();
+    const periodStart = `${periodEnd.slice(0, 7)}-01`;
+    const [attendanceRows] = await pool.query(
+      `SELECT date, status, work_hours FROM hrm_attendance
+       WHERE employee_id = ? AND date BETWEEN ? AND ?`,
+      [id, periodStart, periodEnd]
+    );
+    const [approvedLeaveRows] = await pool.query(
+      `SELECT start_date, end_date, status FROM hrm_leaves
+       WHERE employee_id = ? AND status = 'approved'
+         AND start_date <= ? AND end_date >= ?`,
+      [id, periodEnd, periodStart]
+    );
+    let holidayRows = [];
+    try {
+      [holidayRows] = await pool.query(
+        'SELECT holiday_date FROM hrm_public_holidays WHERE holiday_date BETWEEN ? AND ?',
+        [periodStart, periodEnd]
+      );
+    } catch (err) {
+      if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) throw err;
+    }
+    const attendanceMetrics = calculateAttendanceMetrics({
+      joinDate: rows[0].join_date,
+      periodStart,
+      periodEnd,
+      attendanceRows,
+      leaveRows: approvedLeaveRows,
+      holidays: holidayRows.map((row) => row.holiday_date),
+    });
+    const workHours = attendanceRows
+      .map((row) => Number(row.work_hours))
+      .filter((hours) => Number.isFinite(hours) && hours > 0);
+    const averageHours = workHours.length
+      ? Number((workHours.reduce((sum, hours) => sum + hours, 0) / workHours.length).toFixed(1))
+      : 0;
+    const attendanceStats = {
+      days: attendanceMetrics.daysRecorded,
+      daysRecorded: attendanceMetrics.daysRecorded,
+      attended: attendanceMetrics.presentDays,
+      eligibleWorkingDays: attendanceMetrics.eligibleWorkingDays,
+      attendanceRate: attendanceMetrics.attendanceRate,
+      late: attendanceMetrics.late,
+      absent: attendanceMetrics.absent,
+      avg_hours: averageHours,
+    };
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     const [leaves] = await pool.query(
       `SELECT * FROM hrm_leaves WHERE employee_id = ? ORDER BY created_at DESC LIMIT 8`,
       [id]
@@ -140,7 +202,11 @@ router.get(
     res.json({
       employee: rows[0],
       attendance,
+<<<<<<< HEAD
       attendanceStats: attStats,
+=======
+      attendanceStats,
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       leaves,
       payroll: canViewPay ? payroll : [],
       leaveTotals,

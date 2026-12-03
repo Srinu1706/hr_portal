@@ -9,6 +9,7 @@ router.use(authenticate);
 
 const ATTENDANCE_STATUSES = ['present', 'late', 'remote', 'half-day', 'absent'];
 
+<<<<<<< HEAD
 async function organizationDateTime(db = pool) {
   try {
     const [[row]] = await db.query(
@@ -18,6 +19,9 @@ async function organizationDateTime(db = pool) {
   } catch {
     // Fall through to the process clock if the database does not support this projection.
   }
+=======
+function applicationDateTime() {
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const now = new Date();
   return { date: isoDate(now), time: isoTime(now) };
 }
@@ -87,10 +91,20 @@ router.get(
     }
 
     let rangeLabel;
+<<<<<<< HEAD
+=======
+    let rangeFirst;
+    let rangeLast;
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (date) {
       where.push('a.date = ?');
       params.push(date);
       rangeLabel = date;
+<<<<<<< HEAD
+=======
+      rangeFirst = date;
+      rangeLast = date;
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     } else {
       const m = month || isoDate().slice(0, 7);
       const [y, mo] = m.split('-').map(Number);
@@ -99,6 +113,11 @@ router.get(
       where.push('a.date BETWEEN ? AND ?');
       params.push(first, last);
       rangeLabel = m;
+<<<<<<< HEAD
+=======
+      rangeFirst = first;
+      rangeLast = last;
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     }
 
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -121,7 +140,21 @@ router.get(
       { total: 0, present: 0, late: 0, remote: 0, absent: 0, 'half-day': 0 }
     );
 
+<<<<<<< HEAD
     res.json({ data: rows, summary, range: rangeLabel, employeeStartDate });
+=======
+    let holidayRows = [];
+    try {
+      [holidayRows] = await pool.query(
+        'SELECT holiday_date FROM hrm_public_holidays WHERE holiday_date BETWEEN ? AND ?',
+        [rangeFirst, rangeLast]
+      );
+    } catch (err) {
+      if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) throw err;
+    }
+    const holidays = holidayRows.map((row) => String(row.holiday_date).slice(0, 10));
+    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate, holidays });
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   })
 );
 
@@ -134,7 +167,11 @@ router.post(
       throw new ApiError(403, 'You can only clock in for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+<<<<<<< HEAD
     const organization = await organizationDateTime();
+=======
+    const organization = applicationDateTime();
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     const date = organization.date;
     const [existing] = await pool.query(
       'SELECT id FROM hrm_attendance WHERE employee_id = ? AND date = ?',
@@ -165,7 +202,11 @@ router.post(
       throw new ApiError(403, 'You can only clock out for yourself.');
     const employeeId = requestedId;
     if (!employeeId) throw new ApiError(400, 'No employee profile is linked to this account.');
+<<<<<<< HEAD
     const organization = await organizationDateTime();
+=======
+    const organization = applicationDateTime();
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     const date = organization.date;
     const [rows] = await pool.query(
       'SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?',

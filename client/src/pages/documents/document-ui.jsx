@@ -79,7 +79,11 @@ export function expiryText(doc) {
   return `${fmtDate(doc.expiry_date)} · ${days}d left`;
 }
 
+<<<<<<< HEAD
 export function DocumentRow({ doc, onOpen, showEmployee = true, actions, notice }) {
+=======
+export function DocumentRow({ doc, onOpen, showEmployee = true, actions }) {
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 bg-white px-3.5 py-3 transition hover:border-brand-200 hover:bg-brand-50/20 sm:flex-nowrap">
       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
@@ -101,7 +105,10 @@ export function DocumentRow({ doc, onOpen, showEmployee = true, actions, notice 
           {showEmployee && doc.employee_name ? `${doc.employee_name} · ` : ''}
           {doc.category_name} · {formatBytes(doc.file_size)} · Uploaded {fmtDate(doc.uploaded_at)}
         </p>
+<<<<<<< HEAD
         {notice && <p className="mt-1 text-[10.5px] font-medium text-rose-600">{notice}</p>}
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       </div>
       <div className="flex items-center gap-2">
         <span className={clsx('hidden text-[11px] font-medium sm:block', expiryTone(doc))}>{expiryText(doc)}</span>
@@ -129,7 +136,11 @@ const EMPTY_FORM = {
   description: '',
 };
 
+<<<<<<< HEAD
 export function UploadDocumentModal({ open, onClose, onSaved, employees = [], categories = [], fixedEmployeeId = null, defaultCategoryId = '' }) {
+=======
+export function UploadDocumentModal({ open, onClose, onSaved, employees = [], categories = [], fixedEmployeeId = null, defaultCategoryId = '', showDateFields = true }) {
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const toast = useToast();
   const [form, setForm] = useState(EMPTY_FORM);
   const [file, setFile] = useState(null);
@@ -163,16 +174,28 @@ export function UploadDocumentModal({ open, onClose, onSaved, employees = [], ca
     if (!form.employeeId) return setError('Choose the employee this document belongs to.');
     if (!form.categoryId) return setError('Choose a document category.');
     if (!file) return setError('Select a file to upload.');
+<<<<<<< HEAD
     if (selectedCategory?.requires_expiry && !form.expiryDate) return setError('This document type requires an expiry date.');
     if (form.issueDate && form.expiryDate && form.expiryDate < form.issueDate) return setError('Expiry date cannot be before the issue date.');
+=======
+    if (showDateFields && selectedCategory?.requires_expiry && !form.expiryDate) return setError('This document type requires an expiry date.');
+    if (showDateFields && form.issueDate && form.expiryDate && form.expiryDate < form.issueDate) return setError('Expiry date cannot be before the issue date.');
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
     const fd = new FormData();
     fd.append('employeeId', form.employeeId);
     fd.append('categoryId', form.categoryId);
     fd.append('name', form.name.trim() || file.name);
     fd.append('documentNumber', form.documentNumber);
+<<<<<<< HEAD
     fd.append('issueDate', form.issueDate);
     fd.append('expiryDate', form.expiryDate);
+=======
+    if (showDateFields) {
+      fd.append('issueDate', form.issueDate);
+      fd.append('expiryDate', form.expiryDate);
+    }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     fd.append('description', form.description);
     fd.append('file', file);
 
@@ -273,6 +296,7 @@ export function UploadDocumentModal({ open, onClose, onSaved, employees = [], ca
 
         <Input label="Document title" value={form.name} maxLength={200} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Aadhaar Card" />
         <Input label="Document number (optional)" value={form.documentNumber} maxLength={120} onChange={(e) => update('documentNumber', e.target.value)} />
+<<<<<<< HEAD
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input label="Issue date (optional)" type="date" value={form.issueDate} onChange={(e) => update('issueDate', e.target.value)} />
           <Input
@@ -282,6 +306,19 @@ export function UploadDocumentModal({ open, onClose, onSaved, employees = [], ca
             onChange={(e) => update('expiryDate', e.target.value)}
           />
         </div>
+=======
+        {showDateFields && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input label="Issue date (optional)" type="date" value={form.issueDate} onChange={(e) => update('issueDate', e.target.value)} />
+            <Input
+              label={selectedCategory?.requires_expiry ? 'Expiry date *' : 'Expiry date (optional)'}
+              type="date"
+              value={form.expiryDate}
+              onChange={(e) => update('expiryDate', e.target.value)}
+            />
+          </div>
+        )}
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         <Textarea label="Notes (optional)" rows={2} maxLength={2000} value={form.description} onChange={(e) => update('description', e.target.value)} />
       </div>
     </Modal>
@@ -442,9 +479,13 @@ export function DocumentDetailModal({ open, uid, onClose, onChanged }) {
             {doc.source === 'documents' && (canManage || (isOwner && doc.status !== 'verified')) && (
               <>
                 <input ref={replaceRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" className="hidden" onChange={replace} />
+<<<<<<< HEAD
                 <Button variant="secondary" icon={RefreshCw} loading={replacing} onClick={() => replaceRef.current?.click()}>
                   {doc.status === 'rejected' ? 'Re-upload Document' : 'Replace file'}
                 </Button>
+=======
+                <Button variant="secondary" icon={RefreshCw} loading={replacing} onClick={() => replaceRef.current?.click()}>Replace file</Button>
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               </>
             )}
             <Button variant="primary" icon={Download} onClick={download}>Download</Button>

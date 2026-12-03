@@ -57,6 +57,35 @@ async function migrate() {
       UNIQUE KEY uniq_public_holiday_date (holiday_date)
     ) ENGINE=InnoDB`
   );
+<<<<<<< HEAD
+=======
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS payroll_settings (
+      setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
+      setting_value VARCHAR(255) NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB`
+  );
+  for (const [key, value] of [
+    ['pf_rate', '12'],
+    ['pf_basis', 'annual'],
+    ['professional_tax', '200'],
+    ['lop_percent', '0'],
+  ]) {
+    await pool.query(
+      'INSERT IGNORE INTO payroll_settings (setting_key, setting_value) VALUES (?, ?)',
+      [key, value]
+    );
+  }
+  for (const role of ['administration', 'hr']) {
+    for (const permission of ['payroll.view_all', 'payroll.approve']) {
+      await pool.query(
+        'INSERT IGNORE INTO hrm_role_permissions (role, permission) VALUES (?, ?)',
+        [role, permission]
+      );
+    }
+  }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
   await addColumnIfMissing('hra', 'DECIMAL(12,2) NOT NULL DEFAULT 0');
   await addColumnIfMissing('special_allowance', 'DECIMAL(12,2) NOT NULL DEFAULT 0');

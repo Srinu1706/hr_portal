@@ -80,7 +80,17 @@ export default function Reports() {
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label="Total employees" value={stats.totalEmployees ?? 0} sub={`${stats.newHires ?? 0} new this month`} icon={Users} tone="indigo" trend={`+${headcount} in 6 months`} />
+<<<<<<< HEAD
         <StatCard label="Attendance rate" value={`${stats.attendanceRate ?? 0}%`} sub={`${stats.presentToday ?? 0} present today`} icon={Clock3} tone="emerald" />
+=======
+        <StatCard
+          label="Attendance today"
+          value={Number(stats.markedToday) > 0 ? `${stats.attendanceRate}%` : '— %'}
+          sub={Number(stats.markedToday) > 0 ? `${stats.presentToday ?? 0} present today` : 'No attendance records yet'}
+          icon={Clock3}
+          tone="emerald"
+        />
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         <StatCard label="Pending leave" value={stats.pendingLeaves ?? 0} sub={`${stats.approvedLeaves ?? 0} approved this month`} icon={CalendarDays} tone="amber" />
         {can('payroll.view_all') ? (
           <StatCard label="Monthly payroll" value={fmtMoney(stats.monthlyPayroll, true)} sub={`${stats.payrollPaid ?? 0} paid · ${stats.payrollPending ?? 0} pending`} icon={Wallet} tone="violet" />

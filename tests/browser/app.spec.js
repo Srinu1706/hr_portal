@@ -42,7 +42,11 @@ function isAllowed(role, permissions) {
   return permissions.some((permission) => (DEFAULT_ROLE_PERMISSIONS[role] || []).includes(permission));
 }
 
+<<<<<<< HEAD
 async function mockApi(page, role, { onEmployeeCreate } = {}) {
+=======
+async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalance = null } = {}) {
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const user = {
     id: role === 'super_admin' ? 1 : 2,
     name: `${roleNames[role]} Test`,
@@ -64,6 +68,16 @@ async function mockApi(page, role, { onEmployeeCreate } = {}) {
     if (url.pathname === '/api/auth/me') {
       return route.fulfill({ json: { user, employee: null } });
     }
+<<<<<<< HEAD
+=======
+    if (url.pathname === '/api/leaves') {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: { data: [], stats: null, balance: leaveBalance } });
+      }
+      onLeaveCreate?.(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { message: 'Leave request submitted for approval.' } });
+    }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (url.pathname === '/api/notifications') {
       if (route.request().method() === 'GET') {
         const allItems = [
@@ -85,7 +99,12 @@ async function mockApi(page, role, { onEmployeeCreate } = {}) {
         json: {
           role: role === 'employee' ? 'employee' : 'manager',
           stats: {
+<<<<<<< HEAD
             attendanceRate: 0,
+=======
+            attendanceRate: null,
+            markedToday: 0,
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             pendingLeaves: 0,
             totalEmployees: 0,
             newHires: 0,
@@ -109,9 +128,16 @@ async function mockApi(page, role, { onEmployeeCreate } = {}) {
           employee: { designation: 'Test employee', department_name: 'Test department' },
           my: {
             today: null,
+<<<<<<< HEAD
             attendanceRate: 0,
             attended: 0,
             daysRecorded: 0,
+=======
+            attendanceRate: null,
+            attended: 0,
+            daysRecorded: 0,
+            eligibleWorkingDays: 0,
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             late: 0,
             absent: 0,
             avgHours: 0,
@@ -394,6 +420,7 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   expect(submittedEmployee.phone).toBe('4155550100');
 });
 
+<<<<<<< HEAD
 test('employee profile preloads its Documents count before opening the Documents tab', async ({ page }) => {
   await mockApi(page, 'hr');
   let releaseSummary;
@@ -640,6 +667,8 @@ test('employee sees re-upload guidance and can resubmit a rejected onboarding do
   await expect(page.getByText('Please re-upload a corrected document.')).toBeVisible();
 });
 
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 for (const role of Object.keys(roleNames)) {
   test(`${roleNames[role]} route access follows the frontend permission matrix`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -684,6 +713,45 @@ test('employee performance dashboard shows only personal metrics', async ({ page
   await expect(main.getByText('Organisation goal')).toHaveCount(0);
 });
 
+<<<<<<< HEAD
+=======
+test('employee dashboard shows a no-record attendance state instead of 100 percent', async ({ page }) => {
+  await mockApi(page, 'employee');
+  await signIn(page, 'employee');
+
+  const main = page.getByRole('main');
+  await expect(main.getByText('Attendance rate', { exact: true })).toBeVisible();
+  await expect(main.getByText('— %', { exact: true })).toBeVisible();
+  await expect(main.getByText('No attendance records yet', { exact: true })).toBeVisible();
+  await expect(main.getByText('100%', { exact: true })).toHaveCount(0);
+});
+
+test('leave usage reminder shows the dynamically calculated resulting year total', async ({ page }) => {
+  const year = new Date().getFullYear();
+  let submittedLeave;
+  await mockApi(page, 'employee', {
+    leaveBalance: { annualRemaining: 17, annualUsed: 7, annualTotal: 24, sickUsed: 0, cumulativeDays: 7, cumulativeYear: year },
+    onLeaveCreate: (leave) => { submittedLeave = leave; },
+  });
+  await signIn(page, 'employee');
+  await page.goto('/leaves');
+  await page.getByRole('button', { name: 'Request leave' }).click();
+
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  const leaveDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  await page.getByLabel('From').fill(leaveDate);
+  await page.getByLabel('To').fill(leaveDate);
+  await page.getByLabel('Reason').fill('Personal matter');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+
+  await expect(page.getByText(new RegExp(`currently total 7 days in ${year}\\. This request will bring your total to 8 days\\.`))).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(() => submittedLeave).toMatchObject({ startDate: leaveDate, endDate: leaveDate });
+});
+
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 test('employee attendance calendar navigates months and stays responsive', async ({ page }) => {
   await mockApi(page, 'employee');
   await signIn(page, 'employee');
@@ -701,8 +769,13 @@ test('employee attendance calendar navigates months and stays responsive', async
   const now = new Date();
   await expect(calendar.getByRole('gridcell')).toHaveCount(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
   const legendColors = {
+<<<<<<< HEAD
     Present: 'rgb(22, 163, 74)',
     Absent: 'rgb(220, 38, 38)',
+=======
+    Present: 'rgb(34, 197, 94)',
+    Absent: 'rgb(239, 68, 68)',
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     Saturday: 'rgb(59, 130, 246)',
     Sunday: 'rgb(139, 92, 246)',
     'Future working day': 'rgb(229, 231, 235)',
@@ -774,6 +847,7 @@ test('primary pages stay within common responsive viewports', async ({ page }) =
   }
 });
 
+<<<<<<< HEAD
 test('expense status tabs sit above responsive filter controls', async ({ page }) => {
   await mockApi(page, 'super_admin');
   await signIn(page, 'super_admin');
@@ -959,6 +1033,8 @@ test('goal management filters align in responsive rows', async ({ page }) => {
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
 });
 
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 test('all registered authenticated pages render for a Super Admin using API fixtures', async ({ page }) => {
   test.setTimeout(180_000);
   await mockApi(page, 'super_admin');

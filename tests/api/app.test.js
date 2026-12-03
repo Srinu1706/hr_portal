@@ -366,6 +366,34 @@ describe('Backend five-role API permission matrix', () => {
     expect(response.status).toBe(allowed ? 200 : 403);
   });
 
+<<<<<<< HEAD
+=======
+  it.each(['administration', 'super_admin', 'hr'])(
+    'allows %s to access payroll approval',
+    async (role) => {
+      const token = await tokenFor(role);
+      const response = await request(app)
+        .patch('/api/payroll/999/approve')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(404);
+      expect(response.body.message).toMatch(/Draft payslip not found/);
+    }
+  );
+
+  it.each(['ceo', 'employee', 'custom'])(
+    'does not allow %s to access payroll approval',
+    async (role) => {
+      const token = await tokenFor(role);
+      const response = await request(app)
+        .patch('/api/payroll/999/approve')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(403);
+    }
+  );
+
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   it('allows employees to read only their own employee profile', async () => {
     const token = await tokenFor('employee');
     const own = await request(app).get('/api/employees/1005').set('Authorization', `Bearer ${token}`);
@@ -401,10 +429,31 @@ describe('Backend five-role API permission matrix', () => {
     'keeps the authorized organization dashboard for %s',
     async (role) => {
       const token = await tokenFor(role);
+<<<<<<< HEAD
       const response = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${token}`);
       expect(response.status).toBe(200);
       expect(response.body.role).toBe(role);
       expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('FROM hrm_employees'))).toBe(true);
+=======
+      poolQuery.mockClear();
+      const response = await request(app).get('/api/dashboard').set('Authorization', `Bearer ${token}`);
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe(role);
+      expect(response.body.stats.markedToday).toBe(0);
+      expect(response.body.stats.attendanceRate).toBeNull();
+      expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('FROM hrm_employees'))).toBe(true);
+      if (role === 'super_admin') {
+        const monthStart = "DATE_FORMAT(CURDATE(), '%Y-%m-01')";
+        const nextMonthStart = `DATE_ADD(${monthStart}, INTERVAL 1 MONTH)`;
+        const newHiresQuery = poolQuery.mock.calls.find(([sql]) => String(sql).includes('AS new_this_month'))[0];
+        const approvedLeavesQuery = poolQuery.mock.calls.find(([sql]) => String(sql).includes('AS approved_this_month'))[0];
+        const recentHiresQuery = poolQuery.mock.calls.find(([sql]) => String(sql).includes('ORDER BY e.join_date DESC LIMIT 5'))[0];
+        expect(newHiresQuery).toContain(`join_date < ${nextMonthStart}`);
+        expect(newHiresQuery).toContain('join_date <= CURDATE()');
+        expect(approvedLeavesQuery).toContain(`start_date < ${nextMonthStart}`);
+        expect(recentHiresQuery).toContain('e.join_date <= CURDATE()');
+      }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     }
   );
 
@@ -424,6 +473,11 @@ describe('Backend five-role API permission matrix', () => {
     expect(response.body.role).toBe('employee');
     expect(response.body.employee).not.toHaveProperty('salary');
     expect(response.body.my.latestPayroll).toBeNull();
+<<<<<<< HEAD
+=======
+    expect(response.body.my.attendanceRate).toBeNull();
+    expect(response.body.my.daysRecorded).toBe(0);
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     const employeeAggregates = poolQuery.mock.calls.filter(([sql]) =>
       String(sql).includes('FROM hrm_employees') && !String(sql).includes('WHERE e.id = ?')
     );
@@ -431,6 +485,23 @@ describe('Backend five-role API permission matrix', () => {
     expect(employeeAggregates.every(([, params]) => params.includes(1005))).toBe(true);
     expect(poolQuery.mock.calls.filter(([sql]) => String(sql).includes('FROM hrm_payroll'))).toEqual([]);
   });
+<<<<<<< HEAD
+=======
+
+  it('returns an empty attendance percentage for employee profiles with no records', async () => {
+    const token = await tokenFor('super_admin');
+    const response = await request(app)
+      .get('/api/employees/1005')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.attendanceStats).toMatchObject({
+      attendanceRate: null,
+      daysRecorded: 0,
+      attended: 0,
+    });
+  });
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 });
 
 describe('notification authorization and persistence', () => {
@@ -453,6 +524,20 @@ describe('notification authorization and persistence', () => {
     expect(poolQuery.mock.calls.some(([sql]) => String(sql).includes('WHERE join_date >= DATE_SUB'))).toBe(false);
   });
 
+<<<<<<< HEAD
+=======
+  it('does not announce future-dated employees as having joined', async () => {
+    const token = await tokenFor('hr');
+    poolQuery.mockClear();
+
+    const response = await request(app).get('/api/notifications').set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    const newHiresQuery = poolQuery.mock.calls.find(([sql]) => String(sql).includes('WHERE join_date >= DATE_SUB'));
+    expect(newHiresQuery[0]).toContain('join_date <= CURDATE()');
+  });
+
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   it('hides persisted notifications when their visibility permission is revoked', async () => {
     permissionOverrides.set('administration', ['dashboard.view']);
     const token = await tokenFor('administration');

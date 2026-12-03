@@ -431,7 +431,11 @@ export function ExpenseForm({
               ))}
             </Select>
             <Input label="Expense date" type="date" required max={todayISO()} value={form.expenseDate} onChange={(e) => update('expenseDate', e.target.value)} error={errors.expenseDate} />
+<<<<<<< HEAD
             <Input label="Amount" type="number" min="0" step="0.01" required value={form.amount} onChange={(e) => update('amount', e.target.value)} onWheel={(e) => e.currentTarget.blur()} error={errors.amount} placeholder="0.00" />
+=======
+            <Input label="Amount" type="number" min="0" step="0.01" required value={form.amount} onChange={(e) => update('amount', e.target.value)} error={errors.amount} placeholder="0.00" />
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             <Select label="Currency" value={form.currency} onChange={(e) => update('currency', e.target.value)}>
               {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
             </Select>

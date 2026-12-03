@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+=======
+import { useCallback, useEffect, useMemo, useState } from 'react';
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 import { CheckCircle2, FileText, ShieldAlert, UploadCloud } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -6,6 +10,7 @@ import { api, fmtDate } from '../../lib/api';
 import { Button, Card, EmptyState, LoadingBlock, SearchInput, SectionTitle, Select, Progress, StatCard } from '../../components/ui';
 import { DocumentDetailModal, DocumentRow, StatusPill, UploadDocumentModal } from './document-ui';
 
+<<<<<<< HEAD
 const ONBOARDING_DOC_TYPES = new Set([
   'identity_proof',
   'pan_card',
@@ -35,6 +40,11 @@ const ONBOARDING_DOC_TYPE_BY_CATEGORY = {
 export default function MyDocuments() {
   const toast = useToast();
   const { user, can } = useAuth();
+=======
+export default function MyDocuments() {
+  const toast = useToast();
+  const { user } = useAuth();
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [required, setRequired] = useState([]);
@@ -123,6 +133,7 @@ export default function MyDocuments() {
               {loading ? (
                 <LoadingBlock label="Loading your documents…" className="py-12" />
               ) : filtered.length ? (
+<<<<<<< HEAD
                 filtered.map((doc) => (
                   <DocumentRow
                     key={doc.uid}
@@ -137,6 +148,9 @@ export default function MyDocuments() {
                       : null}
                   />
                 ))
+=======
+                filtered.map((doc) => <DocumentRow key={doc.uid} doc={doc} showEmployee={false} onOpen={(d) => setSelected(d.uid)} />)
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               ) : (
                 <EmptyState
                   icon={FileText}
@@ -205,11 +219,16 @@ export default function MyDocuments() {
         onSaved={load}
         categories={categories}
         fixedEmployeeId={user.employeeId}
+<<<<<<< HEAD
+=======
+        showDateFields={false}
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       />
       <DocumentDetailModal open={Boolean(selected)} uid={selected} onClose={() => setSelected(null)} onChanged={load} />
     </div>
   );
 }
+<<<<<<< HEAD
 
 function ReuploadDocumentButton({ doc, onSaved }) {
   const toast = useToast();
@@ -276,3 +295,5 @@ function ReuploadDocumentButton({ doc, onSaved }) {
     </>
   );
 }
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5

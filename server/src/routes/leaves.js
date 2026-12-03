@@ -73,10 +73,22 @@ router.get(
     let balance = null;
     if (req.user.employeeId) {
       const [[used]] = await pool.query(
+<<<<<<< HEAD
         `SELECT COALESCE(SUM(CASE WHEN type = 'annual' THEN days END), 0) AS annual_used,
                 COALESCE(SUM(CASE WHEN type = 'sick' THEN days END), 0) AS sick_used
          FROM hrm_leaves
          WHERE employee_id = ? AND status = 'approved' AND YEAR(start_date) = YEAR(CURDATE())`,
+=======
+        `SELECT COALESCE(SUM(CASE WHEN type = 'annual' AND status = 'approved'
+                                  AND YEAR(start_date) = YEAR(CURDATE()) THEN days END), 0) AS annual_used,
+                COALESCE(SUM(CASE WHEN type = 'sick' AND status = 'approved'
+                                  AND YEAR(start_date) = YEAR(CURDATE()) THEN days END), 0) AS sick_used,
+                COALESCE(SUM(CASE WHEN status IN ('pending','approved')
+                                  AND YEAR(start_date) = YEAR(CURDATE()) THEN days END), 0) AS cumulative_days,
+                YEAR(CURDATE()) AS cumulative_year
+         FROM hrm_leaves
+         WHERE employee_id = ?`,
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         [req.user.employeeId]
       );
       balance = {
@@ -84,6 +96,11 @@ router.get(
         annualUsed: Number(used.annual_used),
         annualRemaining: Math.max(0, ANNUAL_ALLOWANCE - Number(used.annual_used)),
         sickUsed: Number(used.sick_used),
+<<<<<<< HEAD
+=======
+        cumulativeDays: Number(used.cumulative_days) || 0,
+        cumulativeYear: Number(used.cumulative_year),
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       };
     }
 
@@ -127,6 +144,38 @@ router.post(
       [employeeId, type, startDate, endDate, days, reason || null]
     );
     const [rows] = await pool.query(`${SELECT} WHERE l.id = ?`, [r.insertId]);
+<<<<<<< HEAD
+=======
+    const [[usage]] = await pool.query(
+      `SELECT COALESCE(SUM(days), 0) AS total_days
+       FROM hrm_leaves
+       WHERE employee_id = ? AND status IN ('pending','approved')
+         AND YEAR(start_date) = YEAR(CURDATE())`,
+      [employeeId]
+    );
+    const cumulativeDays = Number(usage.total_days) || 0;
+    if (cumulativeDays >= 3) {
+      const [recipients] = await pool.query(
+        "SELECT id FROM hrm_users WHERE employee_id = ? AND role = 'employee' AND is_active = 1",
+        [employeeId]
+      );
+      const year = new Date().getFullYear();
+      for (const recipient of recipients) {
+        await pool.query(
+          `INSERT INTO hrm_notifications
+             (recipient_user_id, category, visibility_permission, title, message, related_path, dedupe_key)
+           VALUES (?, 'leave', 'leaves.self', ?, ?, '/leaves', ?)
+           ON DUPLICATE KEY UPDATE message = VALUES(message), created_at = CURRENT_TIMESTAMP, read_at = NULL`,
+          [
+            recipient.id,
+            'Leave usage update',
+            `Your approved and pending leave requests now total ${cumulativeDays} days this year.`,
+            `leave-threshold-${employeeId}-${year}`,
+          ]
+        );
+      }
+    }
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     res.status(201).json({ leave: rows[0], message: 'Leave request submitted for approval.' });
   })
 );

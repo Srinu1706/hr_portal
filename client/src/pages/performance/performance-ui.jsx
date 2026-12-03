@@ -190,7 +190,10 @@ const emptyGoalForm = (employeeId = '') => ({
   title: '',
   description: '',
   employeeIds: employeeId ? [Number(employeeId)] : [],
+<<<<<<< HEAD
   addEmployeeIds: [],
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   departmentId: '',
   startDate: new Date().toISOString().slice(0, 10),
   targetDate: '',
@@ -207,9 +210,12 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
   const editing = Boolean(goal?.id);
+<<<<<<< HEAD
   const addableEmployees = editing
     ? employees.filter((employee) => Number(employee.id) !== Number(goal.employee_id))
     : employees;
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
   useEffect(() => {
     if (!open) return;
@@ -219,7 +225,10 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
         title: goal.title || '',
         description: goal.description || '',
         employeeIds: [Number(goal.employee_id)],
+<<<<<<< HEAD
         addEmployeeIds: [],
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         departmentId: goal.department_id ? String(goal.department_id) : '',
         startDate: String(goal.start_date || '').slice(0, 10),
         targetDate: String(goal.target_date || '').slice(0, 10),
@@ -254,6 +263,7 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
           status: form.status,
           instructions: form.instructions,
           additionalNotes: form.additionalNotes,
+<<<<<<< HEAD
           ...(form.addEmployeeIds.length ? { addEmployeeIds: form.addEmployeeIds } : {}),
         });
         toast.success(
@@ -261,6 +271,10 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
             ? `Goal updated and assigned to ${res.addedEmployees.map((employee) => employee.name).join(', ')}.`
             : 'Goal updated.'
         );
+=======
+        });
+        toast.success('Goal updated.');
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         onSaved?.(res.goal);
       } else {
         const payload = {
@@ -318,6 +332,7 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
         <div>
           <p className="label">Assigned employee(s) <span className="text-rose-500">*</span></p>
           {editing ? (
+<<<<<<< HEAD
             <>
               <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
                 <Avatar name={goal.employee_name} color={goal.avatar_color || 'indigo'} size="sm" />
@@ -335,6 +350,19 @@ export function GoalForm({ open, onClose, onSaved, goal, employees = [], departm
             <EmployeePicker employees={employees} value={form.employeeIds} onChange={(ids) => set({ employeeIds: ids })} />
           )}
           <p className="mt-1.5 text-xs text-slate-400">{editing ? 'The current assignee stays unchanged. A new employee receives a separate copy of this goal and starts at 0%.' : 'Assign to one or more employees at once.'}</p>
+=======
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+              <Avatar name={goal.employee_name} color={goal.avatar_color || 'indigo'} size="sm" />
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink-800">{goal.employee_name}</p>
+                <p className="text-[10.5px] text-slate-400">{goal.employee_code}{goal.department_name ? ` · ${goal.department_name}` : ''}</p>
+              </div>
+            </div>
+          ) : (
+            <EmployeePicker employees={employees} value={form.employeeIds} onChange={(ids) => set({ employeeIds: ids })} />
+          )}
+          <p className="mt-1.5 text-xs text-slate-400">{editing ? 'Reassigning is not supported — create a new goal for a different employee.' : 'Assign to one or more employees at once.'}</p>
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

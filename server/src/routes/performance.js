@@ -763,11 +763,14 @@ router.put(
     if (!next.title) throw new ApiError(400, 'Goal title is required.');
     if (!next.description) throw new ApiError(400, 'Goal description is required.');
     if (next.targetDate < next.startDate) throw new ApiError(400, 'Target completion date cannot be earlier than the start date.');
+<<<<<<< HEAD
     const addEmployeeIds =
       body.addEmployeeIds == null
         ? []
         : (Array.isArray(body.addEmployeeIds) ? body.addEmployeeIds : [body.addEmployeeIds])
             .map((id) => parsePositiveId(id, 'employee'));
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
     let nextStatus = goal.status;
     let nextPercentage = num(goal.progress_percentage);
@@ -783,7 +786,10 @@ router.put(
     }
 
     const conn = await pool.getConnection();
+<<<<<<< HEAD
     const addedEmployees = [];
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     try {
       await conn.beginTransaction();
       let departmentId = goal.department_id;
@@ -856,6 +862,7 @@ router.put(
         action: 'goal_updated',
         description: 'Goal details updated.',
       });
+<<<<<<< HEAD
 
       if (addEmployeeIds.length) {
         const employees = await assertEmployeeIds(conn, addEmployeeIds);
@@ -937,6 +944,8 @@ router.put(
         }
       }
 
+=======
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       await conn.commit();
     } catch (err) {
       await conn.rollback().catch(() => {});
@@ -946,6 +955,7 @@ router.put(
     }
 
     const updated = await loadGoal(req, req.params.id);
+<<<<<<< HEAD
     await audit(req, {
       action: 'performance.goal.update',
       entity: 'performance_goal',
@@ -953,6 +963,10 @@ router.put(
       details: { title: next.title, addedEmployeeIds: addedEmployees.map((employee) => employee.id) },
     });
     res.json({ goal: updated, addedEmployees });
+=======
+    await audit(req, { action: 'performance.goal.update', entity: 'performance_goal', entityId: goal.id, details: { title: next.title } });
+    res.json({ goal: updated });
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   })
 );
 

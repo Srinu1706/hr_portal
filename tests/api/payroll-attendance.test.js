@@ -412,13 +412,21 @@ describe('attendance-based payroll', () => {
     expect(approvalsUpdated).toBe(false);
   });
 
+<<<<<<< HEAD
   it('prevents approval while a draft still has review items', async () => {
+=======
+  it('allows approval after month-end with unresolved attendance review items', async () => {
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     approvalPayroll = {
       id: 99,
       month: '2026-12',
       status: 'draft',
       salary_snapshot: employee.salary,
+<<<<<<< HEAD
       unresolved_attendance_days: 0,
+=======
+      unresolved_attendance_days: 19,
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       attendance_review_required: 1,
       net_pay: 1000,
       gross_salary: 1000,
@@ -434,9 +442,15 @@ describe('attendance-based payroll', () => {
       .patch('/api/payroll/99/approve')
       .set('Authorization', `Bearer ${token}`);
 
+<<<<<<< HEAD
     expect(response.status).toBe(400);
     expect(response.body.message).toMatch(/review items/);
     expect(approvalsUpdated).toBe(false);
+=======
+    expect(response.status).toBe(200);
+    expect(response.body.message).toMatch(/Payroll approved/);
+    expect(approvalsUpdated).toBe(true);
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   });
 
   it('skips employees without verified salary rather than creating an incorrect payslip', async () => {

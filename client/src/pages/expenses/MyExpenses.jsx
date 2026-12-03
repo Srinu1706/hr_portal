@@ -171,11 +171,19 @@ export default function MyExpenses() {
       </div>
 
       <Card className="p-4">
+<<<<<<< HEAD
         <div className="space-y-3">
           <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={STATUS_TABS.map((t) => ({ ...t, count: t.key === '' ? data.stats.total ?? data.total : undefined }))} className="w-full flex-wrap gap-2 overflow-x-visible" />
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
             <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search claims…" className="w-full min-w-0 sm:flex-1" />
             <Select id="my-expenses-category" name="category_id" aria-label="Filter by category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} wrapperClass="w-full min-w-0 sm:w-[220px] sm:flex-none" className="w-full min-w-0 py-2 text-[12.5px]">
+=======
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={STATUS_TABS.map((t) => ({ ...t, count: t.key === '' ? data.total : undefined }))} />
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search claims…" className="w-full sm:w-56" />
+            <Select id="my-expenses-category" name="category_id" aria-label="Filter by category" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1); }} className="w-auto min-w-[160px] py-2 text-[12.5px]">
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               <option value="">All categories</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>

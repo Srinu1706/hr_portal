@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
+<<<<<<< HEAD
 import { CalendarClock, Eye, Pencil, Plus, RefreshCw, Target, TrendingUp } from 'lucide-react';
+=======
+import { CalendarClock, Eye, Filter, Pencil, Plus, RefreshCw, Target, TrendingUp } from 'lucide-react';
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { api, fmtDate } from '../../lib/api';
@@ -159,6 +163,7 @@ export default function Goals() {
 
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4">
+<<<<<<< HEAD
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)]">
             <SearchInput value={filters.search} onChange={(v) => setFilter('search', v)} placeholder="Search goals or employees…" className="h-10 w-full min-w-0 sm:col-span-2 lg:col-span-1" />
             <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className="h-10 w-full min-w-0 py-2 text-[12.5px]">
@@ -166,11 +171,24 @@ export default function Goals() {
               {Object.entries(GOAL_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
             </Select>
             <Select value={filters.priority} onChange={(e) => setFilter('priority', e.target.value)} className="h-10 w-full min-w-0 py-2 text-[12.5px]">
+=======
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput value={filters.search} onChange={(v) => setFilter('search', v)} placeholder="Search goals or employees…" className="w-full sm:w-64" />
+            <Select value={filters.status} onChange={(e) => setFilter('status', e.target.value)} className="w-auto min-w-[132px] py-2 text-[12.5px]">
+              <option value="">All statuses</option>
+              {Object.entries(GOAL_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+            </Select>
+            <Select value={filters.priority} onChange={(e) => setFilter('priority', e.target.value)} className="w-auto min-w-[120px] py-2 text-[12.5px]">
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               <option value="">All priorities</option>
               {Object.entries(PRIORITY).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
             </Select>
             {canAll && (
+<<<<<<< HEAD
               <Select value={filters.departmentId} onChange={(e) => setFilter('departmentId', e.target.value)} className="h-10 w-full min-w-0 py-2 text-[12.5px]">
+=======
+              <Select value={filters.departmentId} onChange={(e) => setFilter('departmentId', e.target.value)} className="w-auto min-w-[140px] py-2 text-[12.5px]">
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                 <option value="">All departments</option>
                 {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </Select>
@@ -185,6 +203,7 @@ export default function Goals() {
                 placeholder="All employees"
               />
             )}
+<<<<<<< HEAD
           </div>
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(180px,220px)_minmax(0,1fr)_auto] lg:items-end">
             <div className="flex min-w-0 gap-2">
@@ -213,6 +232,35 @@ export default function Goals() {
               </div>
             </div>
             <span className="whitespace-nowrap text-right text-[11px] text-slate-400 lg:pb-2">{total} goal{total === 1 ? '' : 's'}</span>
+=======
+            <Select value={filters.sort} onChange={(e) => setFilter('sort', e.target.value)} className="w-auto min-w-[130px] py-2 text-[12.5px]">
+              <option value="created">Newest first</option>
+              <option value="target">Target date</option>
+              <option value="progress">Progress</option>
+              <option value="employee">Employee name</option>
+            </Select>
+            {(activeFilters > 0) && (
+              <button onClick={() => { setFilters(EMPTY_FILTERS); setPage(1); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11.5px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-ink-800">
+                <RefreshCw size={13} /> Reset
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="min-w-0 sm:max-w-md">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400"><Filter size={12} />Target date</p>
+              <div className="mt-1 grid grid-cols-2 gap-3">
+                <label htmlFor="goal-filter-from" className="min-w-0 text-[10px] font-medium text-slate-400">
+                  From
+                  <input id="goal-filter-from" name="from" aria-label="Target date from" type="date" className="input mt-1 w-full min-w-0 py-1.5 text-[12px]" value={filters.from} onChange={(e) => setFilter('from', e.target.value)} />
+                </label>
+                <label htmlFor="goal-filter-to" className="min-w-0 text-[10px] font-medium text-slate-400">
+                  To
+                  <input id="goal-filter-to" name="to" aria-label="Target date to" type="date" className="input mt-1 w-full min-w-0 py-1.5 text-[12px]" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} />
+                </label>
+              </div>
+            </div>
+            <span className="text-right text-[11px] text-slate-400 sm:pb-2">{total} goal{total === 1 ? '' : 's'}</span>
+>>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
           </div>
         </div>
 
