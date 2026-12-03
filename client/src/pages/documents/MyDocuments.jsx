@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-=======
 import { useCallback, useEffect, useMemo, useState } from 'react';
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 import { CheckCircle2, FileText, ShieldAlert, UploadCloud } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -10,41 +6,9 @@ import { api, fmtDate } from '../../lib/api';
 import { Button, Card, EmptyState, LoadingBlock, SearchInput, SectionTitle, Select, Progress, StatCard } from '../../components/ui';
 import { DocumentDetailModal, DocumentRow, StatusPill, UploadDocumentModal } from './document-ui';
 
-<<<<<<< HEAD
-const ONBOARDING_DOC_TYPES = new Set([
-  'identity_proof',
-  'pan_card',
-  'address_proof',
-  'photograph',
-  'educational_certificate',
-  'previous_employment',
-  'bank_proof',
-  'signed_offer_letter',
-  'employment_agreement',
-  'other',
-]);
-
-const ONBOARDING_DOC_TYPE_BY_CATEGORY = {
-  'national-id': 'identity_proof',
-  'pan-card': 'pan_card',
-  'address-proof': 'address_proof',
-  photograph: 'photograph',
-  'graduation-certificate': 'educational_certificate',
-  'experience-letter': 'previous_employment',
-  'bank-proof': 'bank_proof',
-  'offer-letter': 'signed_offer_letter',
-  'employment-agreement': 'employment_agreement',
-  other: 'other',
-};
-
-export default function MyDocuments() {
-  const toast = useToast();
-  const { user, can } = useAuth();
-=======
 export default function MyDocuments() {
   const toast = useToast();
   const { user } = useAuth();
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [required, setRequired] = useState([]);
@@ -133,24 +97,7 @@ export default function MyDocuments() {
               {loading ? (
                 <LoadingBlock label="Loading your documents…" className="py-12" />
               ) : filtered.length ? (
-<<<<<<< HEAD
-                filtered.map((doc) => (
-                  <DocumentRow
-                    key={doc.uid}
-                    doc={doc}
-                    showEmployee={false}
-                    onOpen={(d) => setSelected(d.uid)}
-                    notice={doc.status === 'rejected' ? 'Please re-upload a corrected document.' : null}
-                    actions={doc.status === 'rejected' && (
-                      doc.source === 'documents' || (doc.source === 'onboarding' && can('onboarding.self'))
-                    )
-                      ? <ReuploadDocumentButton doc={doc} onSaved={load} />
-                      : null}
-                  />
-                ))
-=======
                 filtered.map((doc) => <DocumentRow key={doc.uid} doc={doc} showEmployee={false} onOpen={(d) => setSelected(d.uid)} />)
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               ) : (
                 <EmptyState
                   icon={FileText}
@@ -219,81 +166,9 @@ export default function MyDocuments() {
         onSaved={load}
         categories={categories}
         fixedEmployeeId={user.employeeId}
-<<<<<<< HEAD
-=======
         showDateFields={false}
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       />
       <DocumentDetailModal open={Boolean(selected)} uid={selected} onClose={() => setSelected(null)} onChanged={load} />
     </div>
   );
 }
-<<<<<<< HEAD
-
-function ReuploadDocumentButton({ doc, onSaved }) {
-  const toast = useToast();
-  const fileRef = useRef(null);
-  const [uploading, setUploading] = useState(false);
-
-  const upload = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    const form = new FormData();
-    form.append('file', file);
-    const onboardingDocument = doc.source === 'onboarding';
-    const endpoint = onboardingDocument
-      ? `/onboarding/records/${doc.onboarding_id}/documents`
-      : `/documents/${encodeURIComponent(doc.uid)}/replace`;
-    if (onboardingDocument) {
-      const docType = ONBOARDING_DOC_TYPES.has(doc.doc_type)
-        ? doc.doc_type
-        : ONBOARDING_DOC_TYPE_BY_CATEGORY[doc.category_slug];
-      if (!docType) {
-        toast.error('Could not identify this document type. Refresh and try again.');
-        return;
-      }
-      form.append('doc_type', docType);
-      form.append('title', doc.name);
-      if (doc.task_id) form.append('task_id', String(doc.task_id));
-    }
-
-    setUploading(true);
-    try {
-      const res = await api.upload(endpoint, form);
-      toast.success(onboardingDocument
-        ? 'Corrected document uploaded and sent for verification.'
-        : res.message || 'Document re-uploaded and sent for verification.');
-      await onSaved?.();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  return (
-    <>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-        className="hidden"
-        aria-label={`Corrected file for ${doc.name}`}
-        onChange={upload}
-      />
-      <Button
-        size="sm"
-        variant="secondary"
-        icon={UploadCloud}
-        loading={uploading}
-        onClick={() => fileRef.current?.click()}
-      >
-        Re-upload Document
-      </Button>
-    </>
-  );
-}
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5

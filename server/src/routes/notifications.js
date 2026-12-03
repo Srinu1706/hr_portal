@@ -165,12 +165,8 @@ router.get(
       }
       const [newHires] = can('employees.view') ? await pool.query(
         `SELECT id, first_name, last_name, join_date FROM hrm_employees
-<<<<<<< HEAD
-         WHERE join_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) ORDER BY join_date DESC LIMIT 2`
-=======
          WHERE join_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) AND join_date <= CURDATE()
          ORDER BY join_date DESC LIMIT 2`
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       ) : [[]];
       for (const h of newHires) {
         items.push({

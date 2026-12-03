@@ -24,10 +24,6 @@ import {
   logVerification,
   nextDocumentNumber,
   paginate,
-<<<<<<< HEAD
-  replacementStatus,
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   settingFlag,
   toCsv,
 } from '../services/documents.js';
@@ -971,11 +967,7 @@ function assertUploadAllowed(req, targetEmployeeId) {
   }
 }
 
-<<<<<<< HEAD
-async function resolveUploadContext(req, { allowOwnerReplacement = false } = {}) {
-=======
 async function resolveUploadContext(req) {
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const settings = await getDocumentSettings();
   assertDocumentEnabled(settings);
   const targetEmployeeId = Number(req.body?.employeeId || req.body?.employee_id || req.user.employeeId);
@@ -997,16 +989,7 @@ async function resolveUploadContext(req) {
   if (!Number(category.is_active)) throw new ApiError(400, 'That document category is inactive.');
 
   const isSelf = Number(req.user.employeeId) === targetEmployeeId;
-<<<<<<< HEAD
-  if (
-    isSelf
-    && !Number(category.employee_uploads)
-    && !req.permissions.includes('documents.manage')
-    && !allowOwnerReplacement
-  ) {
-=======
   if (isSelf && !Number(category.employee_uploads) && !req.permissions.includes('documents.manage')) {
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     throw new ApiError(403, 'This document type is managed by HR. Please contact your HR team.');
   }
 
@@ -1176,23 +1159,13 @@ router.post(
     // A replacement always targets the document's own employee and category.
     req.body.employeeId = doc.employee_id;
     if (!req.body.categoryId && !req.body.category_id) req.body.categoryId = doc.category_id;
-<<<<<<< HEAD
-    const { employee, category } = await resolveUploadContext(req, {
-      allowOwnerReplacement: doc.status === 'rejected' && isOwner(req, doc),
-    });
-=======
     const { employee, category } = await resolveUploadContext(req);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (Number(category.id) !== Number(doc.category_id) && !req.permissions.includes('documents.manage')) {
       throw new ApiError(400, 'A replacement must use the same document category.');
     }
     const file = await storeFile(req, category);
     const requiresVerification = Number(category.requires_verification) === 1;
-<<<<<<< HEAD
-    const status = replacementStatus(doc.status, requiresVerification);
-=======
     const status = requiresVerification ? 'pending' : 'verified';
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
     try {
       await pool.query(
@@ -1243,11 +1216,7 @@ router.post(
       details: { name: doc.name, file: file.originalName },
       userId: req.user.id,
     });
-<<<<<<< HEAD
-    if (status === 'pending') {
-=======
     if (requiresVerification) {
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       await notifyDocumentVerifiers({
         title: 'Document replaced and pending verification',
         message: `${employee.name} replaced ${doc.name} (${category.name}).`,
@@ -1256,14 +1225,7 @@ router.post(
       });
     }
     await audit(req, { action: 'documents.replace', entity: 'employee_document', entityId: doc.id, details: { name: doc.name } });
-<<<<<<< HEAD
-    res.json({
-      message: status === 'pending' ? 'Document replaced and sent for verification.' : 'Document replaced successfully.',
-      document: await loadDocumentByIdentity(req, doc.id),
-    });
-=======
     res.json({ message: 'Document replaced successfully.', document: await loadDocumentByIdentity(req, doc.id) });
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   })
 );
 

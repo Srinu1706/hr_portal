@@ -62,53 +62,6 @@ import {
 const STATUSES = ['active', 'probation', 'on-leave', 'inactive'];
 const EMP_TYPES = ['full-time', 'part-time', 'contract', 'intern'];
 const COLORS = ['indigo', 'violet', 'sky', 'emerald', 'amber', 'rose', 'teal', 'orange'];
-<<<<<<< HEAD
-const DOCUMENT_SUMMARY_CACHE_TTL = 60_000;
-const MAX_CACHED_DOCUMENT_SUMMARIES = 27;
-const documentSummaryCache = new Map();
-
-function getCachedEmployeeDocumentSummary(employeeId) {
-  return documentSummaryCache.get(String(employeeId))?.data || null;
-}
-
-function getEmployeeDocumentSummary(employeeId) {
-  const key = String(employeeId);
-  const cached = documentSummaryCache.get(key);
-  if (cached?.promise) return cached.promise;
-  if (cached?.data && Date.now() - cached.fetchedAt < DOCUMENT_SUMMARY_CACHE_TTL) {
-    return Promise.resolve(cached.data);
-  }
-
-  const entry = cached || { data: null, fetchedAt: 0, promise: null };
-  entry.promise = api.get(`/documents/employee/${employeeId}/summary`).then(
-    (data) => {
-      entry.data = data;
-      entry.fetchedAt = Date.now();
-      entry.promise = null;
-      documentSummaryCache.set(key, entry);
-
-      if (documentSummaryCache.size > MAX_CACHED_DOCUMENT_SUMMARIES) {
-        const oldest = [...documentSummaryCache.entries()]
-          .filter(([, value]) => !value.promise)
-          .sort((a, b) => a[1].fetchedAt - b[1].fetchedAt);
-        while (documentSummaryCache.size > MAX_CACHED_DOCUMENT_SUMMARIES && oldest.length) {
-          documentSummaryCache.delete(oldest.shift()[0]);
-        }
-      }
-
-      return data;
-    },
-    (error) => {
-      entry.promise = null;
-      if (!entry.data) documentSummaryCache.delete(key);
-      throw error;
-    }
-  );
-  documentSummaryCache.set(key, entry);
-  return entry.promise;
-}
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 const emptyForm = {
   first_name: '',
@@ -178,10 +131,6 @@ const normalizeEmployeeForm = (form) => ({
 export default function Employees() {
   const { can } = useAuth();
   const toast = useToast();
-<<<<<<< HEAD
-  const canViewDocuments = can('documents.view');
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
   const [status, setStatus] = useState('');
@@ -218,21 +167,6 @@ export default function Employees() {
   }, [load, search]);
 
   useEffect(() => {
-<<<<<<< HEAD
-    if (!canViewDocuments || !data.data.length) return undefined;
-
-    let active = true;
-    Promise.all(data.data.map((employee) => getEmployeeDocumentSummary(employee.id))).catch((err) => {
-      if (active) toast.error(err.message);
-    });
-    return () => {
-      active = false;
-    };
-  }, [data.data, canViewDocuments, toast]);
-
-  useEffect(() => {
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     api.get('/departments').then((d) => setDepartments(d.data || [])).catch(() => {});
   }, []);
 
@@ -903,22 +837,6 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
-<<<<<<< HEAD
-  const [docSummary, setDocSummary] = useState(() => getCachedEmployeeDocumentSummary(id));
-  const [docUid, setDocUid] = useState(null);
-
-  const canViewDocuments = can('documents.view');
-
-  useEffect(() => {
-    if (!canViewDocuments) {
-      setDocSummary(null);
-      return;
-    }
-
-    let cancelled = false;
-    setDocSummary(getCachedEmployeeDocumentSummary(id));
-    getEmployeeDocumentSummary(id)
-=======
   const [docSummary, setDocSummary] = useState(null);
   const [docUid, setDocUid] = useState(null);
 
@@ -933,21 +851,12 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
     let cancelled = false;
     api
       .get(`/documents/employee/${id}/summary`)
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       .then((res) => !cancelled && setDocSummary(res))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-<<<<<<< HEAD
-  }, [id, canViewDocuments]);
-
-  useEffect(() => {
-    api.get(`/employees/${id}`).then(setData).catch(() => {}).finally(() => setLoading(false));
-  }, [id]);
-=======
   }, [tab, id, canViewDocuments]);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
   const emp = data?.employee;
   const att = data?.attendanceStats;
@@ -986,9 +895,6 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-<<<<<<< HEAD
-              { label: 'Attendance', value: `${att.attended}/${att.days}`, sub: 'days this month', icon: Clock3, tone: 'text-emerald-600 bg-emerald-50' },
-=======
               {
                 label: 'Attendance rate',
                 value: att.attendanceRate == null ? '— %' : `${att.attendanceRate}%`,
@@ -1000,7 +906,6 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
                 icon: Clock3,
                 tone: 'text-emerald-600 bg-emerald-50',
               },
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
               { label: 'Avg. hours', value: `${att.avg_hours}h`, sub: 'per working day', icon: BriefcaseBusiness, tone: 'text-brand-600 bg-brand-50' },
               { label: 'Annual salary', value: fmtMoney(emp.salary, true), sub: emp.employment_type, icon: Wallet, tone: 'text-violet-600 bg-violet-50' },
               { label: 'Tenure', value: `${Math.max(0, Math.floor((new Date() - new Date(emp.join_date)) / 31557600000))}y`, sub: `since ${fmtDate(emp.join_date, { month: 'short', year: 'numeric' })}`, icon: CalendarDays, tone: 'text-amber-600 bg-amber-50' },
@@ -1021,11 +926,7 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
               { key: 'attendance', label: 'Attendance', count: data.attendance.length },
               { key: 'leaves', label: 'Leave', count: data.leaves.length },
               { key: 'payroll', label: 'Payroll', count: data.payroll.length },
-<<<<<<< HEAD
-              ...(canViewDocuments ? [{ key: 'documents', label: 'Documents', count: docSummary?.summary?.total }] : []),
-=======
               ...(canViewDocuments ? [{ key: 'documents', label: 'Documents', count: docSummary?.summary?.total ?? 0 }] : []),
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             ]}
           />
 

@@ -70,13 +70,10 @@ beforeEach(() => {
     if (query.startsWith('SELECT e.*, d.name AS department_name')) {
       return [[{ id: 9001, ...validEmployee(), employee_code: 'EMP-1001' }], []];
     }
-<<<<<<< HEAD
-=======
     if (query.startsWith('SELECT COUNT(*) AS total FROM hrm_employees e')) return [[{ total: 0 }], []];
     if (query.includes('AS new_this_month')) {
       return [[{ total: 0, active: 0, on_leave: 0, probation: 0, new_this_month: 0 }], []];
     }
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (query.startsWith('UPDATE hrm_employees')) return [{ affectedRows: 1 }, []];
     if (query.startsWith('INSERT INTO hrm_employees')) return [{ affectedRows: 1, insertId: 9001 }, []];
     if (query.startsWith('INSERT INTO hrm_audit_logs')) return [{ affectedRows: 1, insertId: 1 }, []];
@@ -107,8 +104,6 @@ const updateCalls = () =>
   poolQuery.mock.calls.filter(([sql]) => String(sql).startsWith('UPDATE hrm_employees'));
 
 describe('employee management', () => {
-<<<<<<< HEAD
-=======
   it('counts only current-month start dates in the New this month stat', async () => {
     const token = await tokenForAdmin();
     poolQuery.mockClear();
@@ -124,7 +119,6 @@ describe('employee management', () => {
     expect(statsQuery).toContain('join_date <= CURDATE()');
   });
 
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   it('allows editing a changed field when an unchanged salary is hidden', () => {
     const changed = getChangedEmployeeFields(
       { first_name: 'Mary-Jane', salary: '' },

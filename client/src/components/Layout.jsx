@@ -110,10 +110,6 @@ const NAV = [
       { to: '/documents/all', label: 'All documents', icon: FolderOpen, permission: 'documents.view' },
       { to: '/documents/my', label: 'My documents', icon: FileSignature, permission: 'documents.self' },
       { to: '/documents/pending-verification', label: 'Pending verification', icon: ClipboardCheck, permission: 'documents.view' },
-<<<<<<< HEAD
-      { to: '/documents/expiring', label: 'Expiring documents', icon: CalendarClock, permission: ['documents.view', 'documents.self'] },
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       { to: '/documents/missing', label: 'Missing documents', icon: FileWarning, permission: ['documents.view', 'documents.manage'] },
       { to: '/documents/categories', label: 'Document categories', icon: ClipboardList, permission: 'documents.categories.manage' },
       { to: '/documents/reports', label: 'Document reports', icon: BarChart3, permission: 'documents.reports' },
@@ -324,10 +320,6 @@ function Sidebar({ open, onClose }) {
             <p className="truncate text-[12.5px] font-semibold text-white">Kodewar Technologies</p>
             <p className="text-[10.5px] text-slate-500">Enterprise workspace</p>
           </div>
-<<<<<<< HEAD
-          <ChevronDown size={14} className="text-slate-500" />
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         </div>
 
         <nav className="relative flex-1 overflow-y-auto px-3 no-scrollbar">

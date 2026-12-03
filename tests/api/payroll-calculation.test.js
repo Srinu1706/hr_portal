@@ -41,16 +41,6 @@ describe('payroll calculations', () => {
     expect(result.net).toBe(20000);
   });
 
-<<<<<<< HEAD
-  it('does not add a separate 3 percent penalty when LOP is already prorated', () => {
-    const result = calculatePayroll({
-      annualSalary: 240000,
-      lopDays: 2,
-    });
-    expect(result.gross).toBe(20000);
-    expect(result.lop).toBe(0);
-    expect(result.net).toBe(20000);
-=======
   it('deducts full-day LOP using the calendar-day daily salary', () => {
     const result = calculatePayroll({
       annualSalary: 240000,
@@ -60,7 +50,6 @@ describe('payroll calculations', () => {
     expect(result.gross).toBe(20000);
     expect(result.lop).toBe(1333.33);
     expect(result.net).toBe(18666.67);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   });
 
   it('prorates salary for joining or leaving mid-month', () => {
@@ -93,15 +82,9 @@ describe('payroll calculations', () => {
       lopDays: 0,
     });
 
-<<<<<<< HEAD
-    expect(summary.totalWorkingDays).toBe(23);
-    expect(summary.payableDays).toBe(1);
-    expect(result.basic).toBe(887.7);
-=======
     expect(summary.totalCalendarDays).toBe(31);
     expect(summary.payableDays).toBe(1);
     expect(result.basic).toBe(658.61);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   });
 
   it('prorates one unpaid weekday without a duplicate absence penalty', () => {
@@ -128,15 +111,9 @@ describe('payroll calculations', () => {
     });
 
     expect(fullPay.basic).toBe(20417);
-<<<<<<< HEAD
-    expect(proratedPay.basic).toBe(19529.3);
-    expect(proratedPay.lop).toBe(0);
-    expect(proratedPay.net).toBe(19529.3);
-=======
     expect(proratedPay.basic).toBe(19758.39);
     expect(proratedPay.lop).toBe(658.61);
     expect(proratedPay.net).toBe(19099.78);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   });
 
   it('counts weekday public holidays as paid and excludes them from attendance review', () => {

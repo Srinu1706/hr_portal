@@ -82,11 +82,7 @@ Each route is protected by permission keys, and the API independently returns `4
 1. **Total employees** — new hires this month + headcount change over 6 months
 2. **Present today** — late / remote / not checked-in breakdown
 3. **Pending leave** — approved-this-month count
-<<<<<<< HEAD
-4. **Monthly payroll** — paid vs pending payslips
-=======
 4. **Monthly payroll** — paid vs pending payslips (not shown for the HR role)
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 **Charts**
 - **Team growth** — 6-month headcount area chart

@@ -245,11 +245,7 @@ export default function Login() {
                       name="email"
                       type="email"
                       autoComplete="email"
-<<<<<<< HEAD
-                      className="input h-12 border-slate-200/80 bg-white/80 pl-10 shadow-sm backdrop-blur-sm transition focus:bg-white"
-=======
                       className="input h-12 border-slate-200/80 bg-white/80 pl-8 shadow-sm backdrop-blur-sm transition focus:bg-white"
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                       placeholder="you@company.com"
                       value={form.email}
                       onChange={set('email')}
@@ -266,11 +262,7 @@ export default function Login() {
                       name="password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="current-password"
-<<<<<<< HEAD
-                      className="input h-12 border-slate-200/80 bg-white/80 pl-10 pr-11 shadow-sm backdrop-blur-sm transition focus:bg-white"
-=======
                       className="input h-12 border-slate-200/80 bg-white/80 pl-8 pr-11 shadow-sm backdrop-blur-sm transition focus:bg-white"
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                       placeholder="Enter your password"
                       value={form.password}
                       onChange={set('password')}

@@ -44,10 +44,7 @@ function ManagerPayroll() {
   const toast = useToast();
   const { can } = useAuth();
   const canManage = can('payroll.manage');
-<<<<<<< HEAD
-=======
   const canApprove = can('payroll.approve') || canManage;
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const [month, setMonth] = useState(currentMonth());
   const [data, setData] = useState({ data: [], totals: {} });
   const [loading, setLoading] = useState(true);
@@ -139,26 +136,6 @@ function ManagerPayroll() {
     }
   };
 
-<<<<<<< HEAD
-  const recalculateAttendance = async (row) => {
-    setPaying(row.id);
-    try {
-      const result = await api.post(`/payroll/${row.id}/recalculate`);
-      toast.success(
-        result.unresolvedAttendanceDays
-          ? `Recalculated; ${result.unresolvedAttendanceDays} attendance day(s) still need review.`
-          : 'Draft payroll recalculated from attendance.'
-      );
-      load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setPaying(null);
-    }
-  };
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const saveDraft = async (event) => {
     event?.preventDefault();
     try {
@@ -197,14 +174,11 @@ function ManagerPayroll() {
       setPaying(null);
     }
   };
-<<<<<<< HEAD
-=======
   const approvalDisabledReason = (row) => {
     if (row.month >= currentMonth())
       return 'Payroll can only be approved after the selected month has completed.';
     return undefined;
   };
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
   return (
     <div className="space-y-5">
@@ -312,15 +286,9 @@ function ManagerPayroll() {
                     <td className="table-cell"><span className="font-display text-[14px] font-bold text-ink-900">{fmtMoney(p.net_pay)}</span></td>
                     <td className="table-cell">
                       <Badge status={p.status}>{capitalize(p.status)}</Badge>
-<<<<<<< HEAD
-                      {Number(p.unresolved_attendance_days) > 0 && (
-                        <p className="mt-1 text-[10px] font-semibold text-amber-700">
-                          {p.unresolved_attendance_days} attendance day(s) to review
-=======
                       {p.status === 'draft' && Number(p.unresolved_attendance_days) > 0 && (
                         <p className="mt-1 text-[10px] font-semibold text-amber-700">
                           {p.unresolved_attendance_days} attendance day(s) not recorded
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                         </p>
                       )}
                     </td>
@@ -328,10 +296,6 @@ function ManagerPayroll() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button onClick={() => setSlipId(p.id)} className="icon-btn h-8 w-8" title="View payslip"><FileText size={14} /></button>
                         {p.status === 'draft' && canManage && (
-<<<<<<< HEAD
-                          <>
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                           <button
                             onClick={() => setDraftEdit({
                               ...p,
@@ -344,25 +308,6 @@ function ManagerPayroll() {
                           >
                             <TrendingUp size={14} />
                           </button>
-<<<<<<< HEAD
-                          <button
-                            onClick={() => recalculateAttendance(p)}
-                            disabled={paying === p.id}
-                            className="grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
-                            title="Recalculate from verified attendance"
-                          >
-                            <Sparkles size={14} />
-                          </button>
-                          <button
-                            onClick={() => approve(p)}
-                            disabled={paying === p.id || Number(p.unresolved_attendance_days) > 0}
-                            className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700 transition hover:bg-brand-100 disabled:opacity-50"
-                            title={Number(p.unresolved_attendance_days) > 0 ? 'Resolve missing attendance and recalculate before approval' : 'Approve payroll'}
-                          >
-                            <BadgeCheck size={14} />
-                          </button>
-                          </>
-=======
                         )}
                         {p.status === 'draft' && canApprove && (
                           <button
@@ -373,7 +318,6 @@ function ManagerPayroll() {
                           >
                             <BadgeCheck size={14} />
                           </button>
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                         )}
                         {p.status === 'approved' && canManage && (
                           <button

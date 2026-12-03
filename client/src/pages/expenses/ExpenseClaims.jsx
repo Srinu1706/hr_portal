@@ -127,8 +127,6 @@ export default function ExpenseClaims() {
           <p className="mt-1 text-[13px] text-slate-500">Every claim, receipt and decision across the organisation.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-<<<<<<< HEAD
-=======
           <SearchInput
             id="claims-search"
             name="search"
@@ -137,7 +135,6 @@ export default function ExpenseClaims() {
             placeholder="Search by employee name…"
             className="w-full sm:w-64"
           />
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
           <Button variant="secondary" icon={SlidersHorizontal} onClick={() => setShowFilters((v) => !v)}>
             {showFilters ? 'Hide filters' : 'Filters'}
           </Button>
@@ -148,10 +145,6 @@ export default function ExpenseClaims() {
       {showFilters && (
         <Card className="p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-<<<<<<< HEAD
-            <SearchInput value={filters.search} onChange={(v) => update('search', v)} placeholder="Search employee, claim ID…" />
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             <Select id="claims-status" name="status" aria-label="Approval status" className="py-2 text-[12.5px]" value={filters.status} onChange={(e) => update('status', e.target.value)}>
               <option value="">All approval statuses</option>
               {Object.entries(EXPENSE_STATUS).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
@@ -252,13 +245,8 @@ export default function ExpenseClaims() {
                           <FileText size={14} />
                         </button>
                         {Number(claim.attachment_count) > 0 && (
-<<<<<<< HEAD
-                          <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-500">
-                            {claim.attachment_count}
-=======
                           <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-500">
                             <Receipt size={11} /> {claim.attachment_count}
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                           </span>
                         )}
                       </div>

@@ -57,8 +57,6 @@ async function migrate() {
       UNIQUE KEY uniq_public_holiday_date (holiday_date)
     ) ENGINE=InnoDB`
   );
-<<<<<<< HEAD
-=======
   await pool.query(
     `CREATE TABLE IF NOT EXISTS payroll_settings (
       setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
@@ -85,7 +83,6 @@ async function migrate() {
       );
     }
   }
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
   await addColumnIfMissing('hra', 'DECIMAL(12,2) NOT NULL DEFAULT 0');
   await addColumnIfMissing('special_allowance', 'DECIMAL(12,2) NOT NULL DEFAULT 0');

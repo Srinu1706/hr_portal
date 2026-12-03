@@ -3,10 +3,7 @@ import pool from '../db.js';
 import { ApiError, asyncHandler, isoDate, monthKey, addMonths, pad } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { ROLE_KEYS } from '../permissions.js';
-<<<<<<< HEAD
-=======
 import { calculateAttendanceMetrics } from '../attendance-metrics.js';
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 const router = Router();
 router.use(authenticate);
@@ -56,23 +53,15 @@ router.get(
                COALESCE(SUM(status = 'active'), 0) AS active,
                COALESCE(SUM(status = 'on-leave'), 0) AS on_leave,
                COALESCE(SUM(status = 'probation'), 0) AS probation,
-<<<<<<< HEAD
-               COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0) AS new_this_month
-=======
                COALESCE(SUM(join_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND join_date <= CURDATE()
                             AND join_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH)), 0) AS new_this_month
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         FROM hrm_employees
       `) : emptyAggregate,
       canViewDepartments ? pool.query('SELECT COUNT(*) AS count FROM hrm_departments') : emptyAggregate,
       canViewLeaves ? pool.query(`
         SELECT COALESCE(SUM(status = 'pending'), 0) AS pending,
-<<<<<<< HEAD
-               COALESCE(SUM(status = 'approved' AND start_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')), 0) AS approved_this_month
-=======
                COALESCE(SUM(status = 'approved' AND start_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
                             AND start_date < DATE_ADD(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH)), 0) AS approved_this_month
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         FROM hrm_leaves
       `) : emptyAggregate,
       canViewAttendance ? pool.query(`
@@ -102,11 +91,7 @@ router.get(
         SELECT e.id, e.first_name, e.last_name, e.designation, e.join_date, e.avatar_color, e.status,
                d.name AS department_name
         FROM hrm_employees e LEFT JOIN hrm_departments d ON d.id = e.department_id
-<<<<<<< HEAD
-        WHERE e.status <> 'inactive'
-=======
         WHERE e.status <> 'inactive' AND e.join_date <= CURDATE()
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         ORDER BY e.join_date DESC LIMIT 5
       `) : emptyRows,
       canViewLeaves ? pool.query(`
@@ -171,10 +156,7 @@ router.get(
       probation: Number(head.probation),
       departments: Number(deptRow.count),
       newHires: Number(head.new_this_month),
-<<<<<<< HEAD
-=======
       markedToday: marked,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       presentToday: presentNow,
       presentOnTime: Number(attendanceToday.present),
       lateToday: Number(attendanceToday.late),
@@ -187,13 +169,9 @@ router.get(
       payrollCount: Number(payrollRow.count),
       payrollPaid: Number(payrollRow.paid),
       payrollPending: Number(payrollRow.pending),
-<<<<<<< HEAD
-      attendanceRate: Number(head.active) ? Math.round((presentNow / Number(head.active)) * 100) : 0,
-=======
       attendanceRate: marked && Number(head.active)
         ? Math.round((presentNow / Number(head.active)) * 100)
         : null,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     };
 
     // Administration has operational access but no payroll visibility.
@@ -248,17 +226,6 @@ async function employeeDashboard(req, res, currentMonth) {
   const [todayRows] = canViewOwnAttendance
     ? await pool.query('SELECT * FROM hrm_attendance WHERE employee_id = ? AND date = ?', [employeeId, isoDate()])
     : [[]];
-<<<<<<< HEAD
-  const [[attStats]] = canViewOwnAttendance ? await pool.query(`
-    SELECT COUNT(*) AS days,
-           COALESCE(SUM(status IN ('present','late','remote','half-day')), 0) AS attended,
-           COALESCE(SUM(status = 'late'), 0) AS late,
-           COALESCE(SUM(status = 'absent'), 0) AS absent,
-           COALESCE(ROUND(AVG(NULLIF(work_hours, 0)), 1), 0) AS avg_hours
-    FROM hrm_attendance
-    WHERE employee_id = ? AND date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
-  `, [employeeId]) : [[{ days: 0, attended: 0, late: 0, absent: 0, avg_hours: 0 }]];
-=======
   const periodStart = `${currentMonth}-01`;
   const periodEnd = isoDate();
   let attendanceRows = [];
@@ -306,7 +273,6 @@ async function employeeDashboard(req, res, currentMonth) {
   const averageHours = workHours.length
     ? Number((workHours.reduce((sum, hours) => sum + hours, 0) / workHours.length).toFixed(1))
     : 0;
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const [[leaveRow]] = canViewOwnLeave ? await pool.query(`
     SELECT COALESCE(SUM(status = 'pending'), 0) AS pending,
            COALESCE(SUM(CASE WHEN status = 'approved' AND type = 'annual' AND YEAR(start_date) = YEAR(CURDATE()) THEN days END), 0) AS annual_used,
@@ -331,11 +297,6 @@ async function employeeDashboard(req, res, currentMonth) {
     WHERE department_id = ? AND MONTH(date_of_birth) = MONTH(CURDATE()) AND id <> ?
   `, [employee.department_id, employeeId]);
 
-<<<<<<< HEAD
-  const days = Number(attStats.days);
-  const attended = Number(attStats.attended);
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const annualTotal = 24;
   const annualUsed = Number(leaveRow.annual_used);
 
@@ -345,14 +306,6 @@ async function employeeDashboard(req, res, currentMonth) {
     my: {
       today: todayRows[0] || null,
       todayDate: isoDate(),
-<<<<<<< HEAD
-      attendanceRate: days ? Math.round((attended / days) * 100) : 100,
-      daysRecorded: days,
-      attended,
-      late: Number(attStats.late),
-      absent: Number(attStats.absent),
-      avgHours: Number(attStats.avg_hours),
-=======
       attendanceRate: attendanceMetrics.attendanceRate,
       daysRecorded: attendanceMetrics.daysRecorded,
       eligibleWorkingDays: attendanceMetrics.eligibleWorkingDays,
@@ -360,7 +313,6 @@ async function employeeDashboard(req, res, currentMonth) {
       late: attendanceMetrics.late,
       absent: attendanceMetrics.absent,
       avgHours: averageHours,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       leave: {
         pending: Number(leaveRow.pending),
         annualTotal,

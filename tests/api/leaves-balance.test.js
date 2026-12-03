@@ -1,10 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
-<<<<<<< HEAD
-import { DEFAULT_ROLE_PERMISSIONS } from '../../server/src/permissions.js';
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 const { poolQuery } = vi.hoisted(() => ({ poolQuery: vi.fn() }));
 
@@ -28,17 +24,6 @@ const employee = {
   last_login: null,
   password_hash: '',
 };
-<<<<<<< HEAD
-let authenticatedUser = employee;
-const approvedCurrentYearLeaves = [
-  { employee_id: employeeId, status: 'approved', type: 'annual', days: 3 },
-  { employee_id: employeeId, status: 'approved', type: 'sick', days: 2 },
-  { employee_id: employeeId, status: 'approved', type: 'unpaid', days: 1 },
-];
-let leaveRequest;
-let approvalRacesCancellation;
-let approveResult;
-=======
 const initialCurrentYearLeaves = [
   { employee_id: employeeId, status: 'approved', type: 'annual', days: 3 },
   { employee_id: employeeId, status: 'approved', type: 'sick', days: 2 },
@@ -50,7 +35,6 @@ let leaveRequest;
 let approvalRacesCancellation;
 let approveResult;
 let submittedLeave;
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
 beforeAll(async () => {
   process.env.JWT_SECRET = 'aurora-hr-leave-balance-tests-only-secret';
@@ -58,11 +42,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-<<<<<<< HEAD
-=======
   currentYearLeaves = initialCurrentYearLeaves.map((leave) => ({ ...leave }));
   submittedLeave = null;
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 3 };
   approvalRacesCancellation = false;
   approveResult = { affectedRows: 0 };
@@ -70,20 +51,6 @@ beforeEach(() => {
   poolQuery.mockImplementation(async (sql, params = []) => {
     const query = String(sql).replace(/\s+/g, ' ').trim();
 
-<<<<<<< HEAD
-    if (query.startsWith('SELECT * FROM hrm_users WHERE email = ?')) return [[authenticatedUser], []];
-    if (query.startsWith('SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login FROM hrm_users WHERE id = ?')) {
-      return [[authenticatedUser], []];
-    }
-    if (query.startsWith('SELECT permission FROM hrm_role_permissions WHERE role = ?')) {
-      const permissions = params[0] === 'employee'
-        ? ['leaves.self', 'leaves.manage']
-        : DEFAULT_ROLE_PERMISSIONS[params[0]] || [];
-      return [permissions.map((permission) => ({ permission })), []];
-    }
-    if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
-    if (query.startsWith('INSERT INTO hrm_leaves')) return [{ insertId: 77 }, []];
-=======
     if (query.startsWith('SELECT * FROM hrm_users WHERE email = ?')) return [[employee], []];
     if (query.startsWith('SELECT id, name, email, role, employee_id, avatar_color, is_active, last_login FROM hrm_users WHERE id = ?')) {
       return [[employee], []];
@@ -92,7 +59,6 @@ beforeEach(() => {
       return [[{ permission: 'leaves.self' }, { permission: 'leaves.manage' }], []];
     }
     if (query.startsWith('UPDATE hrm_users SET last_login = NOW()')) return [{ affectedRows: 1 }, []];
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (query === 'SELECT * FROM hrm_leaves WHERE id = ?') {
       const selectedRow = { ...leaveRequest };
       if (approvalRacesCancellation) leaveRequest.status = 'approved';
@@ -109,13 +75,6 @@ beforeEach(() => {
       if (leaveRequest.status === 'pending') {
         leaveRequest.status = params[0];
         approveResult = { affectedRows: 1 };
-<<<<<<< HEAD
-      }
-      return [approveResult, []];
-    }
-    if (query.includes('AS annual_used') && !query.includes('AS sick_used')) {
-      const annualUsed = approvedCurrentYearLeaves
-=======
         if (params[0] === 'approved') {
           currentYearLeaves.push({
             employee_id: leaveRequest.employee_id,
@@ -161,39 +120,16 @@ beforeEach(() => {
     if (query.startsWith('INSERT INTO hrm_notifications')) return [{ affectedRows: 1 }, []];
     if (query.includes('AS annual_used') && !query.includes('AS sick_used')) {
       const annualUsed = currentYearLeaves
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         .filter((leave) => leave.employee_id === params[0] && leave.status === 'approved' && leave.type === 'annual')
         .reduce((total, leave) => total + leave.days, 0);
       return [[{ annual_used: annualUsed }], []];
     }
     if (query.includes('AS annual_used') && query.includes('AS sick_used')) {
-<<<<<<< HEAD
-      const sumTypes = [...query.matchAll(/SUM\(CASE WHEN type = '([^']+)' THEN days END\)/g)]
-        .map((match) => match[1]);
-      const [annualType, sickType] = sumTypes;
-      const totalForType = (type) => approvedCurrentYearLeaves
-=======
       const totalForType = (type) => currentYearLeaves
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
         .filter((leave) => leave.employee_id === params[0] && leave.status === 'approved' && leave.type === type)
         .reduce((total, leave) => total + leave.days, 0);
 
       return [[{
-<<<<<<< HEAD
-        annual_used: annualType ? totalForType(annualType) : approvedCurrentYearLeaves.reduce((total, leave) => total + leave.days, 0),
-        sick_used: totalForType(sickType),
-      }], []];
-    }
-    if (query.startsWith('SELECT l.*, e.first_name')) {
-      if (query.endsWith('WHERE l.id = ?')) {
-        return [[{ id: 77, employee_id: 1005, type: 'annual', start_date: '2099-02-02', end_date: '2099-02-03', days: 2, status: 'pending' }], []];
-      }
-      return [[], []];
-    }
-    return [[], []];
-  });
-  authenticatedUser = employee;
-=======
         annual_used: totalForType('annual'),
         sick_used: totalForType('sick'),
         cumulative_days: currentYearLeaves
@@ -204,7 +140,6 @@ beforeEach(() => {
     }
     return [[], []];
   });
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 });
 
 async function loginAsEmployee() {
@@ -232,11 +167,8 @@ describe('employee leave balance', () => {
       annualUsed: 3,
       annualRemaining: 21,
       sickUsed: 2,
-<<<<<<< HEAD
-=======
       cumulativeDays: 8,
       cumulativeYear: new Date().getFullYear(),
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     });
 
     const balanceQuery = poolQuery.mock.calls.find(([sql]) =>
@@ -244,46 +176,6 @@ describe('employee leave balance', () => {
     );
     expect(balanceQuery[1]).toEqual([employeeId]);
     expect(balanceQuery[0]).toContain("status = 'approved'");
-<<<<<<< HEAD
-    expect(balanceQuery[0]).toContain('YEAR(start_date) = YEAR(CURDATE())');
-  });
-});
-
-describe('administration leave requests', () => {
-  it('lets Administration submit a pending leave request for another employee', async () => {
-    authenticatedUser = {
-      ...employee,
-      id: 5,
-      name: 'Admin Test',
-      email: 'admin@example.test',
-      role: 'administration',
-      employee_id: 2005,
-    };
-
-    const login = await request(app)
-      .post('/api/auth/login')
-      .send({ email: authenticatedUser.email, password });
-    expect(login.status).toBe(200);
-
-    const response = await request(app)
-      .post('/api/leaves')
-      .set('Authorization', `Bearer ${login.body.token}`)
-      .send({
-        employeeId: 1005,
-        type: 'annual',
-        startDate: '2099-02-02',
-        endDate: '2099-02-03',
-        reason: 'Employee requested time off.',
-      });
-
-    expect(response.status).toBe(201);
-    expect(response.body.leave).toMatchObject({
-      employee_id: 1005,
-      type: 'annual',
-      status: 'pending',
-    });
-    expect(DEFAULT_ROLE_PERMISSIONS.administration).toContain('leaves.manage');
-=======
     expect(balanceQuery[0]).toContain("status IN ('pending','approved')");
     expect(balanceQuery[0]).toContain('YEAR(start_date) = YEAR(CURDATE())');
     expect(balanceQuery[0]).toContain('YEAR(CURDATE()) AS cumulative_year');
@@ -338,13 +230,10 @@ describe('administration leave requests', () => {
     expect(totalQuery[0]).toContain('YEAR(start_date) = YEAR(CURDATE())');
     const notification = poolQuery.mock.calls.find(([sql]) => String(sql).startsWith('INSERT INTO hrm_notifications'));
     expect(notification[1][2]).toBe(`Your approved and pending leave requests now total 8 days this year.`);
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   });
 });
 
 describe('annual leave approval', () => {
-<<<<<<< HEAD
-=======
   it('deducts approved annual leave from the employee balance', async () => {
     const token = await loginAsEmployee();
     const currentYear = new Date().getFullYear();
@@ -377,7 +266,6 @@ describe('annual leave approval', () => {
     });
   });
 
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   it('rejects approval when the annual allowance would be exceeded', async () => {
     const token = await loginAsEmployee();
     leaveRequest = { id: 76, employee_id: employeeId, status: 'pending', type: 'annual', days: 22 };

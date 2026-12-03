@@ -65,20 +65,13 @@ export const PERMISSIONS = [
   { key: 'attendance.manage', label: 'Manage attendance', module: 'Time', description: 'Mark and correct attendance records.' },
   { key: 'attendance.self', label: 'Own attendance', module: 'Time', description: 'Clock in and out and view personal attendance.' },
   { key: 'leaves.view_all', label: 'View all leave requests', module: 'Time', description: 'View leave requests across the company.' },
-<<<<<<< HEAD
-  { key: 'leaves.manage', label: 'Manage leave requests', module: 'Time', description: 'Submit leave requests for employees and approve or reject requests.' },
-=======
   { key: 'leaves.manage', label: 'Manage leave requests', module: 'Time', description: 'Approve or reject leave requests.' },
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   { key: 'leaves.self', label: 'Own leave requests', module: 'Time', description: 'Apply for and cancel personal leave.' },
 
   // Finance
   { key: 'payroll.view_all', label: 'View all payroll', module: 'Finance', description: 'View company payroll and payslips.' },
   { key: 'payroll.manage', label: 'Manage payroll', module: 'Finance', description: 'Generate payroll and mark payslips paid.' },
-<<<<<<< HEAD
-=======
   { key: 'payroll.approve', label: 'Approve payroll', module: 'Finance', description: 'Approve reviewed payroll drafts after month-end.' },
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   { key: 'payroll.self', label: 'Own payslips', module: 'Finance', description: 'View and print personal payslips.' },
 
   // Expenses
@@ -213,12 +206,8 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'departments.manage',
     'attendance.view_all',
     'leaves.view_all',
-<<<<<<< HEAD
-    'leaves.manage',
-=======
     'payroll.view_all',
     'payroll.approve',
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     'operations.manage',
     'expenses.dashboard',
     'expenses.self',
@@ -259,10 +248,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'leaves.manage',
     'payroll.view_all',
     'payroll.manage',
-<<<<<<< HEAD
-=======
     'payroll.approve',
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     'expenses.dashboard',
     'expenses.self',
     'expenses.view_all',

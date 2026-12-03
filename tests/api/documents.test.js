@@ -5,19 +5,7 @@ vi.mock('../../server/src/db.js', () => ({
   testConnection: vi.fn(),
 }));
 
-<<<<<<< HEAD
-const {
-  expiryInfo,
-  settingFlag,
-  toCsv,
-  csvEscape,
-  documentHash,
-  normalizeOnboardingStatus,
-  replacementStatus,
-} = await import('../../server/src/services/documents.js');
-=======
 const { expiryInfo, settingFlag, toCsv, csvEscape, documentHash } = await import('../../server/src/services/documents.js');
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 const { validateDocumentContent, safeOriginalName, normalizedMime } = await import('../../server/src/document-upload.js');
 const { buildStorageKey } = await import('../../server/src/services/document-store.js');
 const { DEFAULT_ROLE_PERMISSIONS, PERMISSION_KEYS } = await import('../../server/src/permissions.js');
@@ -107,24 +95,6 @@ describe('document helpers', () => {
   });
 });
 
-<<<<<<< HEAD
-describe('document replacement workflow', () => {
-  it('sends a rejected replacement for verification even when the category does not require verification', () => {
-    expect(replacementStatus('rejected', false)).toBe('pending');
-  });
-
-  it('keeps existing verification rules for non-rejected replacements', () => {
-    expect(replacementStatus('pending', true)).toBe('pending');
-    expect(replacementStatus('pending', false)).toBe('verified');
-  });
-
-  it('places newly submitted onboarding documents into pending verification', () => {
-    expect(normalizeOnboardingStatus('submitted')).toBe('pending');
-  });
-});
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 describe('document permission matrix', () => {
   it('registers all document permissions', () => {
     for (const key of [

@@ -763,14 +763,6 @@ router.put(
     if (!next.title) throw new ApiError(400, 'Goal title is required.');
     if (!next.description) throw new ApiError(400, 'Goal description is required.');
     if (next.targetDate < next.startDate) throw new ApiError(400, 'Target completion date cannot be earlier than the start date.');
-<<<<<<< HEAD
-    const addEmployeeIds =
-      body.addEmployeeIds == null
-        ? []
-        : (Array.isArray(body.addEmployeeIds) ? body.addEmployeeIds : [body.addEmployeeIds])
-            .map((id) => parsePositiveId(id, 'employee'));
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 
     let nextStatus = goal.status;
     let nextPercentage = num(goal.progress_percentage);
@@ -786,10 +778,6 @@ router.put(
     }
 
     const conn = await pool.getConnection();
-<<<<<<< HEAD
-    const addedEmployees = [];
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     try {
       await conn.beginTransaction();
       let departmentId = goal.department_id;
@@ -862,90 +850,6 @@ router.put(
         action: 'goal_updated',
         description: 'Goal details updated.',
       });
-<<<<<<< HEAD
-
-      if (addEmployeeIds.length) {
-        const employees = await assertEmployeeIds(conn, addEmployeeIds);
-        for (const employee of employees) {
-          if (Number(employee.id) === Number(goal.employee_id)) {
-            throw new ApiError(400, 'The employee is already assigned to this goal.');
-          }
-          const [existingAssignments] = await conn.query(
-            `SELECT id FROM performance_goals
-             WHERE employee_id = ? AND title = ? AND description = ?
-               AND start_date = ? AND target_date = ? AND priority = ?
-               AND assigned_by = ? AND created_by = ?
-             LIMIT 1`,
-            [
-              employee.id,
-              next.title,
-              next.description,
-              next.startDate,
-              next.targetDate,
-              next.priority,
-              req.user.id,
-              req.user.id,
-            ]
-          );
-          if (existingAssignments.length) {
-            throw new ApiError(409, `${employee.first_name} ${employee.last_name} already has a matching goal.`);
-          }
-
-          const [result] = await conn.query(
-            `INSERT INTO performance_goals
-               (goal_code, title, description, employee_id, department_id, assigned_by, start_date, target_date,
-                priority, status, progress_percentage, instructions, additional_notes, completed_at, created_by)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-            [
-              `PG-TMP-${Date.now()}-${employee.id}`,
-              next.title,
-              next.description,
-              employee.id,
-              departmentId || employee.department_id || null,
-              req.user.id,
-              next.startDate,
-              next.targetDate,
-              next.priority,
-              'not_started',
-              0,
-              next.instructions,
-              next.additionalNotes,
-              null,
-              req.user.id,
-            ]
-          );
-          const addedGoalId = result.insertId;
-          const addedGoalCode = `PG-${String(addedGoalId).padStart(6, '0')}`;
-          await conn.query('UPDATE performance_goals SET goal_code = ? WHERE id = ?', [addedGoalCode, addedGoalId]);
-          await recordGoalUpdate(conn, {
-            goalId: addedGoalId,
-            userId: req.user.id,
-            previousStatus: null,
-            newStatus: 'not_started',
-            previousPercentage: null,
-            newPercentage: 0,
-            notes: 'Goal assigned to an additional employee.',
-          });
-          const employeeName = `${employee.first_name} ${employee.last_name}`.trim();
-          await logActivity(conn, {
-            userId: req.user.id,
-            goalId: goal.id,
-            action: 'goal_assignee_added',
-            description: `Added ${employeeName} as an assignee.`,
-          });
-          await logActivity(conn, {
-            userId: req.user.id,
-            goalId: addedGoalId,
-            action: 'goal_created',
-            description: `Goal "${next.title}" assigned to ${employeeName}.`,
-            newStatus: 'not_started',
-          });
-          addedEmployees.push({ id: employee.id, name: employeeName });
-        }
-      }
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
       await conn.commit();
     } catch (err) {
       await conn.rollback().catch(() => {});
@@ -955,18 +859,8 @@ router.put(
     }
 
     const updated = await loadGoal(req, req.params.id);
-<<<<<<< HEAD
-    await audit(req, {
-      action: 'performance.goal.update',
-      entity: 'performance_goal',
-      entityId: goal.id,
-      details: { title: next.title, addedEmployeeIds: addedEmployees.map((employee) => employee.id) },
-    });
-    res.json({ goal: updated, addedEmployees });
-=======
     await audit(req, { action: 'performance.goal.update', entity: 'performance_goal', entityId: goal.id, details: { title: next.title } });
     res.json({ goal: updated });
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   })
 );
 

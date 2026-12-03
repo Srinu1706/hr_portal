@@ -42,11 +42,7 @@ function isAllowed(role, permissions) {
   return permissions.some((permission) => (DEFAULT_ROLE_PERMISSIONS[role] || []).includes(permission));
 }
 
-<<<<<<< HEAD
-async function mockApi(page, role, { onEmployeeCreate } = {}) {
-=======
 async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalance = null } = {}) {
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
   const user = {
     id: role === 'super_admin' ? 1 : 2,
     name: `${roleNames[role]} Test`,
@@ -68,8 +64,6 @@ async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalan
     if (url.pathname === '/api/auth/me') {
       return route.fulfill({ json: { user, employee: null } });
     }
-<<<<<<< HEAD
-=======
     if (url.pathname === '/api/leaves') {
       if (route.request().method() === 'GET') {
         return route.fulfill({ json: { data: [], stats: null, balance: leaveBalance } });
@@ -77,7 +71,6 @@ async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalan
       onLeaveCreate?.(route.request().postDataJSON());
       return route.fulfill({ status: 201, json: { message: 'Leave request submitted for approval.' } });
     }
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     if (url.pathname === '/api/notifications') {
       if (route.request().method() === 'GET') {
         const allItems = [
@@ -99,12 +92,8 @@ async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalan
         json: {
           role: role === 'employee' ? 'employee' : 'manager',
           stats: {
-<<<<<<< HEAD
-            attendanceRate: 0,
-=======
             attendanceRate: null,
             markedToday: 0,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             pendingLeaves: 0,
             totalEmployees: 0,
             newHires: 0,
@@ -128,16 +117,10 @@ async function mockApi(page, role, { onEmployeeCreate, onLeaveCreate, leaveBalan
           employee: { designation: 'Test employee', department_name: 'Test department' },
           my: {
             today: null,
-<<<<<<< HEAD
-            attendanceRate: 0,
-            attended: 0,
-            daysRecorded: 0,
-=======
             attendanceRate: null,
             attended: 0,
             daysRecorded: 0,
             eligibleWorkingDays: 0,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             late: 0,
             absent: 0,
             avgHours: 0,
@@ -420,255 +403,6 @@ test('Add Employee validates fields, controls salary changes, and submits normal
   expect(submittedEmployee.phone).toBe('4155550100');
 });
 
-<<<<<<< HEAD
-test('employee profile preloads its Documents count before opening the Documents tab', async ({ page }) => {
-  await mockApi(page, 'hr');
-  let releaseSummary;
-  const summaryResponse = new Promise((resolve) => { releaseSummary = resolve; });
-  let notifySummaryRequest;
-  const summaryRequestStarted = new Promise((resolve) => { notifySummaryRequest = resolve; });
-  const profileRequests = [];
-  let summaryRequestCount = 0;
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-    if (path === '/api/documents/employee/1005/summary' || path === '/api/employees/1005') {
-      profileRequests.push(path);
-    }
-  });
-  await page.route('**/api/employees?**', (route) =>
-    route.fulfill({
-      json: {
-        data: [{
-          id: 1005,
-          employee_code: 'EMP-1005',
-          first_name: 'Zoe',
-          last_name: 'Nguyen',
-          designation: 'Customer Success Lead',
-          status: 'active',
-          avatar_color: 'violet',
-          join_date: '2023-09-11',
-        }],
-        pagination: { page: 1, limit: 9, total: 1, pages: 1 },
-        stats: { total: 1, active: 1, on_leave: 0, probation: 0, new_this_month: 0 },
-      },
-    })
-  );
-  await page.route('**/api/employees/1005', (route) =>
-    route.fulfill({
-      json: {
-        employee: {
-          id: 1005,
-          employee_code: 'EMP-1005',
-          first_name: 'Zoe',
-          last_name: 'Nguyen',
-          designation: 'Customer Success Lead',
-          department_name: 'Customer Success',
-          email: 'zoe@example.test',
-          phone: '',
-          city: '',
-          country: 'United States',
-          status: 'active',
-          avatar_color: 'violet',
-          salary: 120000,
-          employment_type: 'full-time',
-          join_date: '2023-09-11',
-          date_of_birth: null,
-          gender: 'female',
-        },
-        attendance: [],
-        leaves: [],
-        payroll: [],
-        attendanceStats: { attended: 0, days: 0, avg_hours: 0 },
-      },
-    })
-  );
-  await page.route('**/api/documents/employee/1005/summary', async (route) => {
-    summaryRequestCount += 1;
-    notifySummaryRequest();
-    await summaryResponse;
-    return route.fulfill({
-      json: {
-        summary: { total: 9, verified: 9, pending: 0, expired: 0, missing: 0, complete: true },
-        documents: Array.from({ length: 9 }, (_, index) => ({
-          uid: `document-${index + 1}`,
-          name: `Document ${index + 1}`,
-          status: 'verified',
-          category_name: 'Identity Documents',
-          source: 'documents',
-          file_size: 1024,
-          uploaded_at: '2026-11-01',
-        })),
-        required: [],
-      },
-    });
-  });
-
-  await signIn(page, 'hr');
-  await page.goto('/employees');
-  await summaryRequestStarted;
-  expect(profileRequests).toEqual(['/api/documents/employee/1005/summary']);
-  await page.getByRole('button', { name: 'View profile' }).click();
-
-  await expect.poll(() => profileRequests).toContain('/api/employees/1005');
-  await expect.poll(() => profileRequests[0]).toBe('/api/documents/employee/1005/summary');
-  const documentsTab = page.getByRole('button', { name: 'Documents 9' });
-  await expect(page.getByRole('button', { name: 'Documents', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Documents 0', exact: true })).toHaveCount(0);
-  releaseSummary();
-
-  await expect(documentsTab).toBeVisible();
-  await documentsTab.click();
-  await expect(page.getByText('Central document history')).toBeVisible();
-  await expect(documentsTab).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Document 9' })).toBeVisible();
-  expect(summaryRequestCount).toBe(1);
-});
-
-test('employee can re-upload a rejected document and it returns to pending verification', async ({ page }) => {
-  await mockApi(page, 'employee');
-  let documentStatus = 'rejected';
-  const rejectedDocument = {
-    uid: 'doc-501',
-    employee_id: 1005,
-    name: 'Passport',
-    category_name: 'Identity',
-    status: 'rejected',
-    source: 'documents',
-    source_label: 'Documents',
-    file_size: 1024,
-    uploaded_at: '2026-11-01',
-    expiry_status: 'none',
-    rejection_reason: 'Please upload a clearer copy.',
-  };
-  await page.route('**/api/documents/my*', (route) =>
-    route.fulfill({ json: { data: [{ ...rejectedDocument, status: documentStatus }] } })
-  );
-  await page.route('**/api/documents/categories', (route) =>
-    route.fulfill({ json: { data: [] } })
-  );
-  await page.route('**/api/documents/employee/1005/summary', (route) =>
-    route.fulfill({
-      json: {
-        summary: {
-          total: 1,
-          verified: 0,
-          pending: documentStatus === 'pending' ? 1 : 0,
-          rejected: documentStatus === 'rejected' ? 1 : 0,
-          missing: 0,
-          complete: false,
-        },
-        required: [],
-      },
-    })
-  );
-  await page.route('**/api/documents/doc-501/replace', async (route) => {
-    expect(route.request().method()).toBe('POST');
-    documentStatus = 'pending';
-    await route.fulfill({
-      json: {
-        message: 'Document replaced and sent for verification.',
-        document: { ...rejectedDocument, status: 'pending', rejection_reason: null },
-      },
-    });
-  });
-
-  await signIn(page, 'employee');
-  await page.goto('/documents/my');
-  await expect(page.getByText('Passport')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Re-upload Document' })).toBeVisible();
-  await page.locator('input[aria-label="Corrected file for Passport"]').setInputFiles({
-    name: 'passport-corrected.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.7 corrected'),
-  });
-
-  await expect(page.getByText('Document replaced and sent for verification.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Re-upload Document' })).toHaveCount(0);
-  const passportRow = page.getByRole('button', { name: 'Passport' }).locator('xpath=../../..');
-  await expect(passportRow.getByText('Pending', { exact: true })).toBeVisible();
-});
-
-test('employee sees re-upload guidance and can resubmit a rejected onboarding document', async ({ page }) => {
-  await mockApi(page, 'employee');
-  const rejectedDocument = {
-    uid: 'onb-701',
-    id: 701,
-    onboarding_id: 88,
-    task_id: 7001,
-    employee_id: 1005,
-    name: 'Bank Account Details & Cancelled Cheque',
-    category_name: 'Bank Proof',
-    category_slug: 'bank-proof',
-    status: 'rejected',
-    source: 'onboarding',
-    source_label: 'Onboarding',
-    file_size: 30 * 1024,
-    uploaded_at: '2026-11-25',
-    expiry_status: 'none',
-    rejection_reason: 'Please upload a clear copy.',
-  };
-  let documents = [rejectedDocument];
-  let uploadForm;
-  await page.route('**/api/documents/my*', (route) =>
-    route.fulfill({ json: { data: documents } })
-  );
-  await page.route('**/api/documents/categories', (route) =>
-    route.fulfill({ json: { data: [] } })
-  );
-  await page.route('**/api/documents/employee/1005/summary', (route) =>
-    route.fulfill({
-      json: {
-        summary: {
-          total: documents.length,
-          verified: 0,
-          pending: documents.filter((doc) => doc.status === 'pending').length,
-          rejected: documents.filter((doc) => doc.status === 'rejected').length,
-          missing: 0,
-          complete: false,
-        },
-        required: [],
-      },
-    })
-  );
-  await page.route('**/api/onboarding/records/88/documents', async (route) => {
-    expect(route.request().method()).toBe('POST');
-    uploadForm = route.request().postDataBuffer().toString();
-    documents = [
-      {
-        ...rejectedDocument,
-        uid: 'onb-702',
-        id: 702,
-        status: 'pending',
-        rejection_reason: null,
-        uploaded_at: '2026-12-03',
-      },
-      rejectedDocument,
-    ];
-    await route.fulfill({ status: 201, json: { id: 702, message: 'Document uploaded successfully.' } });
-  });
-
-  await signIn(page, 'employee');
-  await page.goto('/documents/my');
-  await expect(page.getByText('Please re-upload a corrected document.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Re-upload Document' })).toBeVisible();
-  await page.locator('input[aria-label="Corrected file for Bank Account Details & Cancelled Cheque"]').setInputFiles({
-    name: 'bank-proof-corrected.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.7 corrected'),
-  });
-
-  await expect(page.getByText('Corrected document uploaded and sent for verification.')).toBeVisible();
-  expect(uploadForm).toContain('bank_proof');
-  expect(uploadForm).not.toContain('undefined');
-  expect(uploadForm).toContain('task_id');
-  expect(uploadForm).toContain('7001');
-  const newUploadRow = page.getByRole('button', { name: 'Bank Account Details & Cancelled Cheque' }).first().locator('xpath=../../..');
-  await expect(newUploadRow.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(page.getByText('Please re-upload a corrected document.')).toBeVisible();
-});
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 for (const role of Object.keys(roleNames)) {
   test(`${roleNames[role]} route access follows the frontend permission matrix`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -713,8 +447,6 @@ test('employee performance dashboard shows only personal metrics', async ({ page
   await expect(main.getByText('Organisation goal')).toHaveCount(0);
 });
 
-<<<<<<< HEAD
-=======
 test('employee dashboard shows a no-record attendance state instead of 100 percent', async ({ page }) => {
   await mockApi(page, 'employee');
   await signIn(page, 'employee');
@@ -751,7 +483,6 @@ test('leave usage reminder shows the dynamically calculated resulting year total
   await expect.poll(() => submittedLeave).toMatchObject({ startDate: leaveDate, endDate: leaveDate });
 });
 
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 test('employee attendance calendar navigates months and stays responsive', async ({ page }) => {
   await mockApi(page, 'employee');
   await signIn(page, 'employee');
@@ -769,13 +500,8 @@ test('employee attendance calendar navigates months and stays responsive', async
   const now = new Date();
   await expect(calendar.getByRole('gridcell')).toHaveCount(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
   const legendColors = {
-<<<<<<< HEAD
-    Present: 'rgb(22, 163, 74)',
-    Absent: 'rgb(220, 38, 38)',
-=======
     Present: 'rgb(34, 197, 94)',
     Absent: 'rgb(239, 68, 68)',
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     Saturday: 'rgb(59, 130, 246)',
     Sunday: 'rgb(139, 92, 246)',
     'Future working day': 'rgb(229, 231, 235)',
@@ -847,194 +573,6 @@ test('primary pages stay within common responsive viewports', async ({ page }) =
   }
 });
 
-<<<<<<< HEAD
-test('expense status tabs sit above responsive filter controls', async ({ page }) => {
-  await mockApi(page, 'super_admin');
-  await signIn(page, 'super_admin');
-  await page.setViewportSize({ width: 1024, height: 768 });
-
-  await page.goto('/expenses/my');
-  const search = page.getByPlaceholder('Search claims…');
-  const category = page.locator('#my-expenses-category');
-  const [searchBox, categoryBox] = await Promise.all([search.boundingBox(), category.boundingBox()]);
-  expect(Math.abs(searchBox.y - categoryBox.y)).toBeLessThanOrEqual(2);
-  expect(categoryBox.x).toBeGreaterThan(searchBox.x);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  const expectControlsBelowTabs = async (tabName, controlSelector) => {
-    const tabs = page.getByRole('button', { name: new RegExp(tabName) }).locator('..');
-    const controls = page.locator(controlSelector).first();
-    const tabsBox = await tabs.boundingBox();
-    const controlsBox = await controls.boundingBox();
-
-    expect(tabsBox).not.toBeNull();
-    expect(controlsBox).not.toBeNull();
-    expect(controlsBox.y).toBeGreaterThanOrEqual(tabsBox.y + tabsBox.height);
-
-    const tabsDimensions = await tabs.evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
-    expect(tabsDimensions.scrollWidth).toBeLessThanOrEqual(tabsDimensions.clientWidth + 1);
-
-    const dimensions = await page.locator('html').evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
-    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
-  };
-
-  await page.goto('/expenses/my');
-  await expectControlsBelowTabs('All claims', '#my-expenses-category');
-  const mobileSearchBox = await search.boundingBox();
-  const mobileCategoryBox = await category.boundingBox();
-  expect(mobileCategoryBox.y).toBeGreaterThanOrEqual(mobileSearchBox.y + mobileSearchBox.height);
-
-  await page.goto('/expenses/approvals');
-  await expectControlsBelowTabs('All pending', '#expense-approvals-search');
-
-  await page.goto('/expenses/reimbursements');
-  await page.getByRole('button', { name: 'Payment history' }).click();
-  await expectControlsBelowTabs('Awaiting payment', '#reimbursements-search');
-});
-
-test('My Expenses keeps the all-claims count independent of the selected status', async ({ page }) => {
-  await mockApi(page, 'super_admin');
-  await page.route('**/api/expenses/my**', async (route) => {
-    const status = new URL(route.request().url()).searchParams.get('status');
-    return route.fulfill({
-      json: {
-        data: [],
-        page: 1,
-        pages: 1,
-        total: status ? 1 : 2,
-        stats: { total: 2, pending: 1, approved: 0, rejected: 0, approvedAmount: 0, reimbursedAmount: 0 },
-      },
-    });
-  });
-  await signIn(page, 'super_admin');
-  await page.goto('/expenses/my');
-
-  await expect(page.getByRole('button', { name: 'All claims 2' })).toBeVisible();
-  await page.getByRole('button', { name: /Submitted/ }).click();
-  await expect(page.getByRole('button', { name: 'All claims 2' })).toBeVisible();
-});
-
-test('expense amount does not change when scrolling over its input', async ({ page }) => {
-  await mockApi(page, 'super_admin');
-  await signIn(page, 'super_admin');
-  await page.goto('/expenses/my');
-  await page.getByRole('button', { name: 'Submit expense' }).first().click();
-
-  const amount = page.getByLabel('Amount');
-  await amount.fill('100');
-  const box = await amount.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.wheel(0, -500);
-
-  await expect(amount).toHaveValue('100');
-});
-
-test('HR can add an assignee while editing a goal without replacing the current assignee', async ({ page }) => {
-  const goal = {
-    id: 41,
-    goal_code: 'PG-000041',
-    title: 'Improve onboarding completion',
-    description: 'Improve the onboarding completion rate.',
-    employee_id: 1005,
-    employee_name: 'Alex Employee',
-    employee_code: 'EMP-1005',
-    department_id: 1,
-    department_name: 'People',
-    start_date: '2026-01-01',
-    target_date: '2027-01-01',
-    priority: 'medium',
-    status: 'in_progress',
-    progress_percentage: 25,
-    assigned_by_name: 'HR Test',
-  };
-  let updatePayload;
-
-  await mockApi(page, 'hr');
-  await page.route('**/api/employees/options**', async (route) => route.fulfill({
-    json: {
-      data: [
-        { id: 1005, first_name: 'Alex', last_name: 'Employee', employee_code: 'EMP-1005', department_name: 'People' },
-        { id: 1006, first_name: 'Jordan', last_name: 'Employee', employee_code: 'EMP-1006', department_name: 'People' },
-      ],
-    },
-  }));
-  await page.route('**/api/performance/goals**', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/api/performance/goals' && route.request().method() === 'GET') {
-      return route.fulfill({ json: { data: [goal], stats: {}, total: 1, pages: 1 } });
-    }
-    if (url.pathname === '/api/performance/goals/41' && route.request().method() === 'PUT') {
-      updatePayload = route.request().postDataJSON();
-      return route.fulfill({
-        json: {
-          goal,
-          addedEmployees: [{ id: 1006, name: 'Jordan Employee' }],
-        },
-      });
-    }
-    return route.fallback();
-  });
-  await signIn(page, 'hr');
-  await page.goto('/performance/goals');
-
-  await page.getByTitle('Edit goal').click();
-  await expect(page.getByText('Add additional employees')).toBeVisible();
-  await page.getByRole('button', { name: /Jordan Employee/ }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
-
-  await expect.poll(() => updatePayload?.addEmployeeIds).toEqual([1006]);
-  expect(updatePayload.employeeId).toBeUndefined();
-  await expect(page.getByText('Goal updated and assigned to Jordan Employee.')).toBeVisible();
-});
-
-test('goal management filters align in responsive rows', async ({ page }) => {
-  await mockApi(page, 'hr');
-  await signIn(page, 'hr');
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto('/performance/goals');
-
-  const search = page.getByPlaceholder('Search goals or employees…');
-  const selects = page.locator('select');
-  const employeeFilter = page.getByRole('button', { name: 'All employees' });
-  await expect(search).toBeVisible();
-  await expect(employeeFilter).toBeVisible();
-
-  const firstRow = await Promise.all([
-    search.boundingBox(),
-    selects.nth(0).boundingBox(),
-    selects.nth(1).boundingBox(),
-    selects.nth(2).boundingBox(),
-    employeeFilter.boundingBox(),
-  ]);
-  expect(new Set(firstRow.map((box) => Math.round(box.y))).size).toBe(1);
-  expect(firstRow[0].width).toBeGreaterThan(firstRow[1].width);
-
-  const secondRow = await Promise.all([
-    selects.nth(3).boundingBox(),
-    page.getByLabel('Target date from').boundingBox(),
-    page.getByLabel('Target date to').boundingBox(),
-  ]);
-  expect(Math.round(secondRow[0].y)).toBe(Math.round(secondRow[1].y));
-  expect(Math.round(secondRow[1].y)).toBe(Math.round(secondRow[2].y));
-  await expect(page.locator('p').filter({ hasText: 'Target date' })).toHaveCount(0);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  const dimensions = await page.locator('html').evaluate((element) => ({
-    clientWidth: element.clientWidth,
-    scrollWidth: element.scrollWidth,
-  }));
-  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
-});
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 test('all registered authenticated pages render for a Super Admin using API fixtures', async ({ page }) => {
   test.setTimeout(180_000);
   await mockApi(page, 'super_admin');

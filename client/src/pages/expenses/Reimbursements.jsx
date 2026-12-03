@@ -112,11 +112,7 @@ export default function Reimbursements() {
       </div>
 
       <Card className="p-4">
-<<<<<<< HEAD
-        <div className="space-y-3">
-=======
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
           <Tabs
             value={tab}
             onChange={setTab}
@@ -124,17 +120,6 @@ export default function Reimbursements() {
               { key: 'pending', label: 'Awaiting payment', count: pending.length },
               { key: 'history', label: 'Payment history', count: history.length },
             ]}
-<<<<<<< HEAD
-            className="w-full flex-wrap gap-2 overflow-x-visible"
-          />
-          {tab === 'history' && (
-            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)]">
-              <div className="relative w-full min-w-0">
-                <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input id="reimbursements-search" name="search" aria-label="Search claim or reference" className="input py-2 pl-10 text-[12.5px]" placeholder="Search claim or reference…" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </div>
-              <Select id="reimbursements-status" name="status" aria-label="Payment status" wrapperClass="w-full min-w-0" className="w-full min-w-0 py-2 text-[12.5px]" value={status} onChange={(e) => setStatus(e.target.value)}>
-=======
           />
           {tab === 'history' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +128,6 @@ export default function Reimbursements() {
                 <input id="reimbursements-search" name="search" aria-label="Search claim or reference" className="input py-2 pl-10 text-[12.5px]" placeholder="Search claim or reference…" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
               <Select id="reimbursements-status" name="status" aria-label="Payment status" className="w-auto min-w-[150px] py-2 text-[12.5px]" value={status} onChange={(e) => setStatus(e.target.value)}>
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
                 <option value="">All statuses</option>
                 {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{REIMBURSEMENT_STATUS[s]?.label || s}</option>)}
               </Select>

@@ -182,11 +182,6 @@ function normalizeOnboarding(row, categories) {
     source: 'onboarding',
     source_label: 'Onboarding',
     onboarding_id: Number(row.onboarding_id),
-<<<<<<< HEAD
-    task_id: row.task_id ? Number(row.task_id) : null,
-    doc_type: row.doc_type,
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
     employee_id: row.employee_id ? Number(row.employee_id) : null,
     employee_name: row.employee_name,
     employee_code: row.employee_code,
@@ -293,11 +288,7 @@ const CANONICAL_BASE = `
 `;
 
 const ONBOARDING_BASE = `
-<<<<<<< HEAD
-  SELECT od.id, od.onboarding_id, od.task_id, od.doc_type, od.title, od.original_filename,
-=======
   SELECT od.id, od.onboarding_id, od.doc_type, od.title, od.original_filename,
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
          od.file_size, od.mime_type, od.status, od.rejection_reason, od.verified_at,
          od.uploaded_at, od.file_path,
          obr.employee_id, e.employee_code, e.avatar_color,
@@ -485,13 +476,6 @@ export function canViewDocument(req, doc) {
   return req.permissions.includes('documents.view');
 }
 
-<<<<<<< HEAD
-export function replacementStatus(previousStatus, requiresVerification) {
-  return previousStatus === 'rejected' || requiresVerification ? 'pending' : 'verified';
-}
-
-=======
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
 export async function loadDocumentByIdentity(req, identity, categories) {
   const raw = String(identity || '');
   const cat = categories || (await getCategoryMap());

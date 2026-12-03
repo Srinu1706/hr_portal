@@ -85,23 +85,13 @@ export default function ExpenseApprovals() {
       </div>
 
       <Card className="p-4">
-<<<<<<< HEAD
-        <div className="space-y-3">
-=======
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
           <Tabs
             value={status}
             onChange={setStatus}
             items={TABS.map((t) => ({ ...t, count: t.key ? counts[t.key] || 0 : data.length }))}
-<<<<<<< HEAD
-            className="w-full flex-wrap gap-2 overflow-x-visible"
-          />
-          <div className="relative w-full min-w-0 sm:max-w-sm">
-=======
           />
           <div className="relative w-full sm:w-64">
->>>>>>> 9296a5197567220f2619821efcf519bde382b7f5
             <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input id="expense-approvals-search" name="search" aria-label="Search employee or claim" className="input py-2 pl-10 text-[12.5px]" placeholder="Search employee or claim…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
