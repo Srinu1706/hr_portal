@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
-import { ApiError, asyncHandler, isoDate, monthKey, addMonths, pad } from '../utils.js';
+import { ApiError, asyncHandler, isoDate, isoTime, monthKey, addMonths, pad } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { ROLE_KEYS } from '../permissions.js';
 import { calculateAttendanceMetrics } from '../attendance-metrics.js';
@@ -241,7 +241,7 @@ async function employeeDashboard(req, res, currentMonth) {
     });
     const [attendanceResult, leaveResult, holidayResult] = await Promise.all([
       pool.query(
-        `SELECT date, status, work_hours FROM hrm_attendance
+        `SELECT date, status, check_in, work_hours FROM hrm_attendance
          WHERE employee_id = ? AND date BETWEEN ? AND ?`,
         [employeeId, periodStart, periodEnd]
       ),
@@ -262,6 +262,8 @@ async function employeeDashboard(req, res, currentMonth) {
       joinDate: employee.join_date,
       periodStart,
       periodEnd,
+      currentDate: periodEnd,
+      currentTime: isoTime(),
       attendanceRows,
       leaveRows: approvedLeaveRows,
       holidays: holidayRows.map((row) => row.holiday_date),

@@ -253,6 +253,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     'expenses.self',
     'expenses.view_all',
     'expenses.approve',
+    'expenses.reimburse',
     'expenses.reports',
     'performance.dashboard',
     'performance.goals.self',

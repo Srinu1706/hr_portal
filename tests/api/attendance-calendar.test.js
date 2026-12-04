@@ -43,4 +43,25 @@ describe('employee attendance calendar status calculation', () => {
     const statuses = byDate(buildAttendanceCalendar('2026-11', [], '2026-11-28', null));
     expect(statuses['2026-11-27']).toBeNull();
   });
+
+  it('counts today only after check-in or a post-cutoff absent mark and excludes approved leave', () => {
+    const records = [
+      { date: '2026-12-02', status: 'present', check_in: '09:55:00' },
+      { date: '2026-12-03', status: 'absent' },
+      { date: '2026-12-04', status: 'absent' },
+    ];
+    const leaves = [{ startDate: '2026-12-02', endDate: '2026-12-02' }];
+
+    const beforeCutoff = byDate(buildAttendanceCalendar(
+      '2026-12', records, '2026-12-04', '2026-12-01', [], leaves, '09:59'
+    ));
+    expect(beforeCutoff['2026-12-02']).toBeNull();
+    expect(beforeCutoff['2026-12-03']).toBe('absent');
+    expect(beforeCutoff['2026-12-04']).toBeNull();
+
+    const afterCutoff = byDate(buildAttendanceCalendar(
+      '2026-12', records, '2026-12-04', '2026-12-01', [], leaves, '10:01'
+    ));
+    expect(afterCutoff['2026-12-04']).toBe('absent');
+  });
 });

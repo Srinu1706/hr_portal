@@ -453,10 +453,10 @@ function EmployeeDashboard({ data, user }) {
   const employee = data.employee || {};
   const leave = my?.leave || {};
   const attendanceRate = my?.attendanceRate;
-  const attendanceSummary = Number(my?.daysRecorded) === 0
-    ? 'No attendance records yet'
-    : Number(my?.eligibleWorkingDays) === 0
+  const attendanceSummary = Number(my?.eligibleWorkingDays) === 0
       ? 'No eligible working days this month'
+      : Number(my?.daysRecorded) === 0
+        ? 'No attendance records yet'
       : `${my.attended} of ${my.eligibleWorkingDays} eligible days this month`;
 
   const submitClock = async (isClockingOut) => {
@@ -517,7 +517,7 @@ function EmployeeDashboard({ data, user }) {
       </section>
 
       <section className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-        <StatCard label="Attendance rate" value={attendanceRate == null ? '— %' : `${attendanceRate}%`} sub={attendanceSummary} icon={Clock3} tone="emerald" />
+        <StatCard label="Attendance rate" value={Number(my?.eligibleWorkingDays) === 0 ? 'N/A' : attendanceRate == null ? '— %' : `${attendanceRate}%`} sub={attendanceSummary} icon={Clock3} tone="emerald" />
         <StatCard label="Leave remaining" value={`${leave.annualRemaining ?? 0} days`} sub={`${leave.annualUsed ?? 0} used of ${leave.annualTotal ?? 24}`} icon={CalendarDays} tone="indigo" />
         <StatCard label="Pending requests" value={leave.pending ?? 0} sub="Awaiting approval" icon={CalendarPlus} tone="amber" />
       </section>

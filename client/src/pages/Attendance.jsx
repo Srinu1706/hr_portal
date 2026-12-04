@@ -130,7 +130,7 @@ function ManagerAttendance() {
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard label="Present" value={summary.present || 0} sub="On time today" icon={CheckCircle2} tone="emerald" />
-        <StatCard label="Late arrivals" value={summary.late || 0} sub="After 9:15 AM" icon={Clock3} tone="amber" />
+        <StatCard label="Late arrivals" value={summary.late || 0} sub="After 10:00 AM" icon={Clock3} tone="amber" />
         <StatCard label="Remote" value={summary.remote || 0} sub="Working off-site" icon={MapPin} tone="sky" />
         <StatCard label="Absent" value={summary.absent || 0} sub={`${rows.length} records logged`} icon={XCircle} tone="rose" />
       </div>
@@ -232,6 +232,7 @@ function EmployeeAttendance({ user }) {
   const [rows, setRows] = useState([]);
   const [employeeStartDate, setEmployeeStartDate] = useState(null);
   const [holidays, setHolidays] = useState([]);
+  const [approvedLeaves, setApprovedLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(new Date());
@@ -253,6 +254,7 @@ function EmployeeAttendance({ user }) {
       setRows(list.data || []);
       setEmployeeStartDate(list.employeeStartDate || null);
       setHolidays(list.holidays || []);
+      setApprovedLeaves(list.approvedLeaves || []);
       setPage(1);
     } catch (err) {
       toast.error(err.message);
@@ -282,8 +284,16 @@ function EmployeeAttendance({ user }) {
   };
 
   const calendarCells = useMemo(
-    () => buildAttendanceCalendar(month, rows, todayISO(), employeeStartDate, holidays),
-    [month, rows, employeeStartDate, holidays, now]
+    () => buildAttendanceCalendar(
+      month,
+      rows,
+      todayISO(),
+      employeeStartDate,
+      holidays,
+      approvedLeaves,
+      now.toTimeString().slice(0, 5)
+    ),
+    [month, rows, employeeStartDate, holidays, approvedLeaves, now]
   );
   const calendarRows = useMemo(() => {
     const result = [];
@@ -299,7 +309,7 @@ function EmployeeAttendance({ user }) {
     const attended = workDays.filter((cell) => cell.status === 'present').length;
     const hours = rows.reduce((a, r) => a + Number(r.work_hours || 0), 0);
     return {
-      rate: workDays.length ? Math.round((attended / workDays.length) * 100) : 100,
+      rate: workDays.length ? Math.round((attended / workDays.length) * 100) : null,
       attended,
       late: counts.late || 0,
       absent: workDays.filter((cell) => cell.status === 'absent').length,
@@ -368,7 +378,7 @@ function EmployeeAttendance({ user }) {
           <SectionTitle title="Month summary" description={monthLabel(month)} action={<Timer size={18} className="text-brand-400" />} />
           <div className="mt-5 grid grid-cols-2 gap-4">
             {[
-              { label: 'Attendance', value: `${stats.rate}%`, tone: 'text-emerald-600' },
+              { label: 'Attendance', value: stats.rate == null ? 'N/A' : `${stats.rate}%`, tone: 'text-emerald-600' },
               { label: 'Days present', value: stats.attended, tone: 'text-ink-900' },
               { label: 'Late arrivals', value: stats.late, tone: 'text-amber-600' },
               { label: 'Avg. hours', value: `${stats.avg}h`, tone: 'text-brand-600' },

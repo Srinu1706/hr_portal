@@ -93,7 +93,7 @@ The same permission system drives both the **sidebar navigation** and the **API 
 **Attendance**
 - **Manager view:** daily or monthly records, department and status filters, present/late/remote/absent stats, client-side pagination, CSV export, and server-side manual marking/correction.
 - **Employee view:** live clock card, check-in/check-out, a monthly attendance calendar, monthly rate, and personal history. Past working days without a record show as absent; weekends, future days and dates before employment are excluded.
-- Late is automatically flagged after 09:15. Check-out calculates hours, deducting lunch for shifts over six hours.
+- Late is automatically flagged after 10:00. Check-out calculates hours, deducting lunch for shifts over six hours.
 - Duplicate check-ins and double check-outs are rejected.
 
 **Leave**
@@ -649,7 +649,7 @@ stateDiagram-v2
 
 ### 6.6 Attendance and payroll
 
-1. Employee clocks in; the system marks **late** after 09:15.
+1. Employee clocks in; the system marks **late** after 10:00.
 2. Employee clocks out; hours are calculated with a lunch deduction over six hours.
 3. HR can correct or mark records manually.
 4. Payroll managers maintain public holidays; weekday holidays count as paid.

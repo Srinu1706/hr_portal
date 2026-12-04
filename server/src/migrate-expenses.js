@@ -64,6 +64,13 @@ async function migrate() {
     }
   }
 
+  // HR reimbursement access is additive. Preserve custom HR permissions,
+  // but ensure this permission is present for existing installations.
+  await pool.query(
+    'INSERT IGNORE INTO hrm_role_permissions (role, permission) VALUES (?,?)',
+    ['hr', 'expenses.reimburse']
+  );
+
   // Super admin always holds every permission in the catalogue.
   for (const permission of PERMISSION_KEYS) {
     await pool.query(

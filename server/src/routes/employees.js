@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import pool from '../db.js';
-import { asyncHandler, ApiError, isoDate } from '../utils.js';
+import { asyncHandler, ApiError, isoDate, isoTime } from '../utils.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
 import {
@@ -112,7 +112,7 @@ router.get(
     const periodEnd = isoDate();
     const periodStart = `${periodEnd.slice(0, 7)}-01`;
     const [attendanceRows] = await pool.query(
-      `SELECT date, status, work_hours FROM hrm_attendance
+      `SELECT date, status, check_in, work_hours FROM hrm_attendance
        WHERE employee_id = ? AND date BETWEEN ? AND ?`,
       [id, periodStart, periodEnd]
     );
@@ -135,6 +135,8 @@ router.get(
       joinDate: rows[0].join_date,
       periodStart,
       periodEnd,
+      currentDate: periodEnd,
+      currentTime: isoTime(),
       attendanceRows,
       leaveRows: approvedLeaveRows,
       holidays: holidayRows.map((row) => row.holiday_date),

@@ -383,7 +383,7 @@ async function seed() {
         let status = pick(statuses);
         // keep it realistic: fewer absences
         if (status === 'absent' && rand() > 0.35) status = 'present';
-        const inHour = status === 'late' ? between(9, 10) : between(8, 9);
+        const inHour = status === 'late' ? between(10, 11) : between(8, 9);
         const inMin = between(0, 59);
         const work = status === 'absent' ? 0 : status === 'half-day' ? 4 : Number((7 + rand() * 2).toFixed(1));
         const outHour = status === 'half-day' ? 13 : Math.min(19, inHour + Math.floor(work) + (inMin + Math.round((work % 1) * 60) >= 60 ? 1 : 0));
@@ -407,7 +407,7 @@ async function seed() {
         continue; // not clocked in yet
       }
       let status = roll > 0.88 ? 'late' : roll > 0.82 ? 'remote' : 'present';
-      const inHour = status === 'late' ? 9 : 8;
+      const inHour = status === 'late' ? 10 : 8;
       const checkIn = `${pad(inHour)}:${pad(between(10, 58))}:00`;
       const checkedOut = rand() > 0.55;
       const checkOut = checkedOut ? `1${between(7, 9)}:${pad(between(0, 59))}:00` : null;

@@ -3,6 +3,7 @@ import pool from '../db.js';
 import { asyncHandler, ApiError, isoDate, isoTime, pad } from '../utils.js';
 import { authenticate, requireAnyPermission, requirePermission } from '../middleware/auth.js';
 import { audit } from '../audit.js';
+import { isAfterAttendanceCutoff } from '../attendance-metrics.js';
 
 const router = Router();
 router.use(authenticate);
@@ -129,7 +130,20 @@ router.get(
       if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) throw err;
     }
     const holidays = holidayRows.map((row) => String(row.holiday_date).slice(0, 10));
-    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate, holidays });
+    let approvedLeaves = [];
+    if (!canViewAll && req.user.employeeId) {
+      const [leaveRows] = await pool.query(
+        `SELECT start_date, end_date FROM hrm_leaves
+         WHERE employee_id = ? AND status = 'approved'
+           AND start_date <= ? AND end_date >= ?`,
+        [req.user.employeeId, rangeLast, rangeFirst]
+      );
+      approvedLeaves = leaveRows.map((leave) => ({
+        startDate: String(leave.start_date).slice(0, 10),
+        endDate: String(leave.end_date).slice(0, 10),
+      }));
+    }
+    res.json({ data: rows, summary, range: rangeLabel, employeeStartDate, holidays, approvedLeaves });
   })
 );
 
@@ -150,9 +164,8 @@ router.post(
     );
     if (existing.length) throw new ApiError(409, 'You have already checked in today.');
 
-    const [hour, minute] = organization.time.split(':').map(Number);
     const checkIn = organization.time.length === 5 ? `${organization.time}:00` : organization.time;
-    const late = hour > 9 || (hour === 9 && minute > 15);
+    const late = isAfterAttendanceCutoff(organization.time);
     const status = late ? 'late' : 'present';
     await pool.query(
       `INSERT INTO hrm_attendance (employee_id, date, check_in, status, work_hours)

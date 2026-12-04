@@ -897,11 +897,11 @@ function ProfileModal({ id, onClose, onEdit, manager }) {
             {[
               {
                 label: 'Attendance rate',
-                value: att.attendanceRate == null ? '— %' : `${att.attendanceRate}%`,
-                sub: Number(att.daysRecorded) === 0
-                  ? 'No attendance records yet'
-                  : Number(att.eligibleWorkingDays) === 0
+                value: Number(att.eligibleWorkingDays) === 0 ? 'N/A' : att.attendanceRate == null ? '— %' : `${att.attendanceRate}%`,
+                sub: Number(att.eligibleWorkingDays) === 0
                     ? 'No eligible working days this month'
+                    : Number(att.daysRecorded) === 0
+                      ? 'No attendance records yet'
                     : `${att.attended} of ${att.eligibleWorkingDays} eligible days this month`,
                 icon: Clock3,
                 tone: 'text-emerald-600 bg-emerald-50',

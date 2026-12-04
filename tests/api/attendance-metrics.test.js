@@ -56,4 +56,31 @@ describe('employee attendance metrics', () => {
       eligibleWorkingDays: 3,
     });
   });
+
+  it('keeps today out until check-in or an absence marked after the cutoff', () => {
+    const shared = {
+      joinDate: '2026-12-04',
+      periodStart: '2026-12-04',
+      periodEnd: '2026-12-04',
+      currentDate: '2026-12-04',
+    };
+
+    expect(calculateAttendanceMetrics({
+      ...shared,
+      currentTime: '09:59:00',
+      attendanceRows: [{ date: '2026-12-04', status: 'absent' }],
+    })).toMatchObject({ attendanceRate: null, eligibleWorkingDays: 0 });
+
+    expect(calculateAttendanceMetrics({
+      ...shared,
+      currentTime: '09:59:00',
+      attendanceRows: [{ date: '2026-12-04', status: 'present', check_in: '09:45:00' }],
+    })).toMatchObject({ attendanceRate: 100, presentDays: 1, eligibleWorkingDays: 1 });
+
+    expect(calculateAttendanceMetrics({
+      ...shared,
+      currentTime: '10:01:00',
+      attendanceRows: [{ date: '2026-12-04', status: 'absent' }],
+    })).toMatchObject({ attendanceRate: 0, presentDays: 0, eligibleWorkingDays: 1 });
+  });
 });

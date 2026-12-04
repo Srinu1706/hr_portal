@@ -1,4 +1,11 @@
 const dateKey = (value) => String(value || '').slice(0, 10);
+export const ATTENDANCE_CUTOFF_TIME = '10:00';
+
+export function isAfterAttendanceCutoff(value) {
+  const [hour, minute] = String(value || '').split(':').map(Number);
+  const [cutoffHour, cutoffMinute] = ATTENDANCE_CUTOFF_TIME.split(':').map(Number);
+  return hour > cutoffHour || (hour === cutoffHour && minute > cutoffMinute);
+}
 
 function isValidDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -24,6 +31,8 @@ export function calculateAttendanceMetrics({
   joinDate,
   periodStart,
   periodEnd,
+  currentDate,
+  currentTime,
   attendanceRows = [],
   leaveRows = [],
   holidays = [],
@@ -40,7 +49,7 @@ export function calculateAttendanceMetrics({
     const date = dateKey(row.date);
     return isValidDate(date) && date >= start && date <= last;
   });
-  const attendanceByDate = new Map(validAttendanceRows.map((row) => [dateKey(row.date), row.status]));
+  const attendanceByDate = new Map(validAttendanceRows.map((row) => [dateKey(row.date), row]));
   const approvedLeaves = leaveRows
     .filter((leave) => leave.status === 'approved')
     .map((leave) => [dateKey(leave.start_date), dateKey(leave.end_date)])
@@ -56,8 +65,15 @@ export function calculateAttendanceMetrics({
     if (weekday === 0 || weekday === 6 || holidayDates.has(date)) continue;
     if (approvedLeaves.some(([leaveStart, leaveEnd]) => date >= leaveStart && date <= leaveEnd)) continue;
 
+    const attendance = attendanceByDate.get(date);
+    if (date === dateKey(currentDate)) {
+      const checkedIn = Boolean(attendance?.check_in);
+      const markedAbsentAfterCutoff = attendance?.status === 'absent' && isAfterAttendanceCutoff(currentTime);
+      if (!checkedIn && !markedAbsentAfterCutoff) continue;
+    }
+
     eligibleWorkingDays += 1;
-    const status = attendanceByDate.get(date);
+    const status = attendance?.status;
     if (['present', 'late', 'remote'].includes(status)) presentDays += 1;
     else if (status === 'half-day') presentDays += 0.5;
   }

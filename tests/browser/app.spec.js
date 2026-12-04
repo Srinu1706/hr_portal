@@ -21,6 +21,8 @@ const routes = [
   { path: '/onboarding', permission: ['onboarding.view', 'onboarding.manage', 'onboarding.self'] },
   { path: '/offboarding/resignations', permission: ['offboarding.view', 'offboarding.manage', 'offboarding.self'] },
   { path: '/expenses', permission: ['expenses.dashboard', 'expenses.self'] },
+  { path: '/expenses/approvals', permission: ['expenses.approve'] },
+  { path: '/expenses/reimbursements', permission: ['expenses.reimburse'] },
   { path: '/expenses/reports', permission: ['expenses.reports'] },
   { path: '/performance', permission: ['performance.dashboard', 'performance.goals.self'] },
   { path: '/notifications', permission: ['dashboard.view'] },
